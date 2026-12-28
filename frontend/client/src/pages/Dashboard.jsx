@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { useClient } from '../context/ClientContext';
 import { Link } from 'react-router-dom';
 import { ClipboardList, CheckCircle, RefreshCw, AlertTriangle, ShieldAlert, ArrowRight } from 'lucide-react';
+import RiskHeatmap from '../components/RiskHeatmap';
 
 export default function Dashboard() {
-  const { controls, activities, currentAudit, switchAudit, assignedAudits } = useClient();
+  const { controls, allControls, activities, currentAudit, clientAudits, switchAudit, assignedAudits, currentUser } = useClient();
   const [score, setScore] = useState(0);
   const [stats, setStats] = useState({ total: 0, completed: 0, inprogress: 0, action: 0 });
   const [domainProgress, setDomainProgress] = useState([]);
@@ -39,10 +40,10 @@ export default function Dashboard() {
   const circumference = 2 * Math.PI * 70; // r=70
   const strokeDashoffset = circumference - (score / 100) * circumference;
 
-  let dueDate = '2026-08-15';
-  if (currentAudit === 'ISO 27001') dueDate = '2026-09-15';
-  else if (currentAudit === 'SEBI CSCRF') dueDate = '2026-06-10';
-  else if (currentAudit === 'RBI Cyber Security') dueDate = '2026-10-30';
+  const activeAuditObj = (clientAudits || []).find(
+    a => (a.audit_name || `${a.audit_type} Assessment`) === currentAudit
+  );
+  const dueDate = activeAuditObj?.target_fy || '';
 
   return (
     <div className="page-container">
@@ -97,7 +98,7 @@ export default function Dashboard() {
 
       {/* Welcome Banner */}
       <div className="welcome-banner" style={{ background: 'linear-gradient(135deg, #1E293B 0%, #0F172A 100%)', padding: '28px 32px', borderRadius: 'var(--radius-lg)', color: '#FFFFFF', marginBottom: '28px' }}>
-        <h2 className="welcome-title" style={{ fontSize: '20px', fontWeight: '700', marginBottom: '8px' }}>Aether Technologies Compliance Portal</h2>
+        <h2 className="welcome-title" style={{ fontSize: '20px', fontWeight: '700', marginBottom: '8px' }}>{currentUser?.companyName || 'Client'} Compliance Portal</h2>
         <p className="welcome-subtitle" style={{ fontSize: '13.5px', color: 'var(--text-muted)', lineHeight: '1.5' }}>
           Your company is currently <span id="welcome-score-text" style={{ fontWeight: '700', color: '#FFFFFF', backgroundColor: 'var(--primary)', padding: '2px 8px', borderRadius: '4px' }}>{score}% compliant</span> with the {currentAudit} framework. There are {stats.action} pending actions requesting evidence submission to the Auditor.
         </p>
@@ -204,6 +205,14 @@ export default function Dashboard() {
 
       </div>
 
+      {/* Risk Rating Heatmap (header only until all controls for a framework are evaluated) */}
+      <RiskHeatmap
+        allControls={allControls}
+        assignedAudits={assignedAudits}
+        currentAudit={currentAudit}
+        onSelectAudit={switchAudit}
+      />
+
       {/* Grid: Timeline activities feed & Action Required checklists */}
       <div className="dashboard-grid">
         
@@ -271,7 +280,9 @@ export default function Dashboard() {
                 <ShieldAlert size={16} /> Audit Readiness Notice
               </h4>
               <p style={{ fontSize: '12.5px', color: 'var(--text-primary)', lineHeight: '1.4' }}>
-                Your {currentAudit} audit window is scheduled to close on <span style={{ fontWeight: '700' }}>{dueDate}</span>. Evidence submission is required for all controls before compliance certification can be generated.
+                {dueDate
+                  ? <>Your {currentAudit} audit target window is <span style={{ fontWeight: '700' }}>{dueDate}</span>. Evidence submission is required for all controls before compliance certification can be generated.</>
+                  : <>Complete evidence submission for all controls under {currentAudit} so your auditor can finalize the compliance report.</>}
               </p>
             </div>
           </div>

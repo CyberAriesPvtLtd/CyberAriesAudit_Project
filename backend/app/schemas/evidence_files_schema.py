@@ -1,17 +1,23 @@
 from pydantic import BaseModel
 from datetime import datetime
-from typing import Optional, List
+from typing import Dict, Optional
+
+from app.config import MAX_EVIDENCE_FILE_SIZE_BYTES
 
 
 class PresignRequest(BaseModel):
     file_name: str
     mime_type: Optional[str] = None
+    file_size: Optional[int] = None
 
 
 class PresignResponse(BaseModel):
     upload_url: str
     storage_key: str
     evidence_item_id: str
+    upload_method: str = "POST"
+    upload_fields: Optional[Dict[str, str]] = None
+    max_file_size_bytes: int = MAX_EVIDENCE_FILE_SIZE_BYTES
 
 
 class EvidenceItemConfirm(BaseModel):

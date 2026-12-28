@@ -172,12 +172,57 @@
 /* Section A: Master Information Details */
 .cd-master-info-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
-  background-color: var(--bg-main);
-  padding: 16px;
+  grid-template-columns: minmax(140px, auto) minmax(160px, auto) 1fr;
+  gap: 24px;
+  background-color: #F8FAFC;
+  padding: 16px 20px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-color);
+  align-items: flex-start;
+}
+
+@media (max-width: 992px) {
+  .cd-master-info-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .cd-master-info-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cd-system-pills-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.cd-system-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.cd-system-pill.re {
+  background-color: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  color: #1E293B;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.cd-system-pill.vendor {
+  background-color: #FFF7ED;
+  border: 1px solid #FED7AA;
+  color: #9A3412;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .cd-info-item {
@@ -249,6 +294,18 @@
   color: #B45309;
 }
 
+.cd-cia-badge.inactive {
+  background-color: #F8FAFC;
+  border-color: #E2E8F0;
+  color: #94A3B8;
+  opacity: 0.75;
+}
+
+.cd-cia-badge.inactive .cd-cia-letter {
+  background-color: #E2E8F0;
+  color: #64748B;
+}
+
 .cd-cia-letter {
   display: inline-flex;
   align-items: center;
@@ -298,9 +355,11 @@
 }
 
 .cd-testcase-desc {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
-  line-height: 1.45;
+  line-height: 1.5;
+  margin: 0;
+  flex: 1;
 }
 
 /* Section B: Evidence Viewer */

@@ -3,7 +3,9 @@ import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 const ProtectedRoute = ({ children }) => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, user } = useAuth();
+  const role = (user?.role || '').toLowerCase();
+  const isAuthorizedRole = role === 'auditor' || role === 'admin';
 
   if (isLoading) {
     return (
@@ -44,7 +46,7 @@ const ProtectedRoute = ({ children }) => {
     );
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !isAuthorizedRole) {
     return <Navigate to="/login" replace />;
   }
 

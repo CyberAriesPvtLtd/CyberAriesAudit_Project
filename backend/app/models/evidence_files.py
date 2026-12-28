@@ -25,7 +25,7 @@ class EvidenceItem(Base):
     auditor_notes = Column(String, nullable=True)
     client_feedback = Column(String, nullable=True)
     status = Column(String, nullable=False, default="Pending Review")
-    is_superseded = Column(Boolean, default=False)
+    is_superseded = Column(Boolean, nullable=False, default=False, server_default="false")
 
     company_id = Column(String, ForeignKey("company.id"), nullable=False, index=True)
 

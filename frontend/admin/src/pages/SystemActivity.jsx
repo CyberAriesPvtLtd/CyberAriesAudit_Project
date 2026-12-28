@@ -1,27 +1,42 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { Activity, ShieldAlert, CheckCircle, FileText, Settings, User } from 'lucide-react';
+import { Activity, ShieldAlert, CheckCircle, FileText, Settings, User, Download } from 'lucide-react';
 
 export default function SystemActivity() {
   const { activities } = useApp();
   const [filterType, setFilterType] = useState('All');
 
-  const logTypes = ['All', 'System', 'Audit', 'Document', 'Company', 'Security', 'Settings'];
+  const logTypes = ['All', 'Company', 'Client', 'Auditor', 'Audit', 'Audit Control', 'Framework', 'Security', 'Settings'];
 
-  const filteredActivities = activities.filter(act => {
+  const filteredActivities = activities.filter((act) => {
     if (filterType === 'All') return true;
     return act.type === filterType;
   });
 
+  const handleExportLogs = () => {
+    const blob = new Blob([JSON.stringify(filteredActivities, null, 2)], {
+      type: 'application/json;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `CyberAries_Admin_Session_Logs_${new Date().toISOString().split('T')[0]}.json`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const getLogIcon = (type) => {
     switch (type) {
-      case 'System':
+      case 'Settings':
         return <Settings size={16} />;
       case 'Security':
         return <ShieldAlert size={16} />;
       case 'Audit':
+      case 'Audit Control':
         return <CheckCircle size={16} />;
-      case 'Document':
+      case 'Framework':
         return <FileText size={16} />;
       case 'Company':
         return <Activity size={16} />;
@@ -32,13 +47,12 @@ export default function SystemActivity() {
 
   const getLogColor = (type) => {
     switch (type) {
-      case 'System':
-        return { bg: '#F1F5F9', color: '#475569' };
       case 'Security':
         return { bg: '#FEF2F2', color: '#DC2626' };
       case 'Audit':
+      case 'Audit Control':
         return { bg: '#E6F4EA', color: '#137333' };
-      case 'Document':
+      case 'Framework':
         return { bg: '#FEF7E0', color: '#B06000' };
       case 'Company':
         return { bg: '#E8F0FE', color: '#1A73E8' };
@@ -51,20 +65,20 @@ export default function SystemActivity() {
     <div className="page-container">
       <div className="page-header">
         <div className="page-title-section">
-          <h1 className="page-title">System Activity Logs</h1>
-          <p className="page-subtitle">Real-time audit trails, compliance tracking records, and administrative telemetries.</p>
+          <h1 className="page-title">Admin Session Activity Logs</h1>
+          <p className="page-subtitle">Recorded administrative actions from your active browser session.</p>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
-          <button className="btn btn-secondary" onClick={() => alert('Exporting full system log bundle as JSON...')}>
+          <button className="btn btn-secondary" onClick={handleExportLogs} disabled={filteredActivities.length === 0}>
+            <Download size={15} style={{ marginRight: '6px' }} />
             Export Audit Logs
           </button>
         </div>
       </div>
 
       <div className="dashboard-section-card" style={{ padding: '24px' }}>
-        {/* Filters */}
         <div style={{ display: 'flex', gap: '8px', marginBottom: '24px', flexWrap: 'wrap' }}>
-          {logTypes.map(type => (
+          {logTypes.map((type) => (
             <button
               key={type}
               className={`btn ${filterType === type ? 'btn-primary' : 'btn-secondary'}`}
@@ -76,19 +90,17 @@ export default function SystemActivity() {
           ))}
         </div>
 
-        {/* Timeline Container */}
         <div className="timeline-list" style={{ paddingLeft: '32px' }}>
           {filteredActivities.length === 0 ? (
             <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '32px' }}>
-              No system activity found matching this filter.
+              No activity found matching this filter.
             </div>
           ) : (
             filteredActivities.map((act) => {
               const colors = getLogColor(act.type);
               return (
                 <div key={act.id} className={`timeline-item ${act.type.toLowerCase()}`} style={{ paddingBottom: '32px' }}>
-                  {/* Custom Colored Circle for Timeline Node */}
-                  <div 
+                  <div
                     style={{
                       position: 'absolute',
                       left: '-32px',
@@ -100,31 +112,29 @@ export default function SystemActivity() {
                       color: colors.color,
                       display: 'flex',
                       alignItems: 'center',
-                      justifycontent: 'center',
+                      justifyContent: 'center',
                       border: '2px solid #FFFFFF',
                       zIndex: 2,
-                      alignItems: 'center',
-                      justifyContent: 'center'
                     }}
                   >
                     {getLogIcon(act.type)}
                   </div>
-                  
+
                   <div className="timeline-content" style={{ paddingLeft: '12px' }}>
                     <div style={{ fontSize: '14.5px', fontWeight: '600', color: 'var(--text-primary)' }}>
                       {act.message}
                     </div>
-                    
+
                     <div className="timeline-meta" style={{ marginTop: '4px', fontSize: '12px' }}>
-                      <span 
-                        style={{ 
-                          backgroundColor: colors.bg, 
-                          color: colors.color, 
-                          padding: '1px 6px', 
+                      <span
+                        style={{
+                          backgroundColor: colors.bg,
+                          color: colors.color,
+                          padding: '1px 6px',
                           borderRadius: '4px',
                           fontSize: '11px',
                           fontWeight: '600',
-                          textTransform: 'uppercase'
+                          textTransform: 'uppercase',
                         }}
                       >
                         {act.type}

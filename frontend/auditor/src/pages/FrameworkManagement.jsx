@@ -8,26 +8,22 @@ import {
   X,
   CheckCircle2
 } from 'lucide-react';
-import { 
-  formatDateDDMMYYYY, 
-  CONTROL_DOMAINS, 
-  FRAMEWORK_TYPES, 
-  FRAMEWORK_CATEGORIES,
-  initialFrameworkRules
-} from '../data/frameworkRulesData';
+import { formatDateDDMMYYYY } from '../data/frameworkRulesData';
 import * as api from '../services/api';
 
 export default function FrameworkManagement({ isReadOnly = true }) {
   const navigate = useNavigate();
   const [rulebook, setRulebook] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     const fetchAllControls = async () => {
       try {
         setLoading(true);
+        setLoadError('');
         const data = await api.getControls();
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           const mappedData = data.map(c => ({
             id: c.id,
             frameworkRules: (c.framework_rules || []).join(', '),
@@ -43,37 +39,12 @@ export default function FrameworkManagement({ isReadOnly = true }) {
           }));
           setRulebook(mappedData);
         } else {
-          const mappedData = initialFrameworkRules.map(c => ({
-            id: c.id,
-            frameworkRules: c.frameworkRules,
-            frameworkRulesList: [c.frameworkRules],
-            controlDomain: c.controlDomain,
-            frameworkType: c.frameworkType,
-            frameworkCategory: c.frameworkCategory,
-            frameworkSubcategory: c.frameworkSubcategory,
-            description: c.description,
-            primaryDocuments: c.primaryDocuments,
-            secondaryDocuments: c.secondaryDocuments,
-            lastUpdated: c.lastUpdated
-          }));
-          setRulebook(mappedData);
+          setRulebook([]);
         }
       } catch (err) {
-        console.warn('Backend API unavailable, using framework rules registry:', err);
-        const mappedData = initialFrameworkRules.map(c => ({
-          id: c.id,
-          frameworkRules: c.frameworkRules,
-          frameworkRulesList: [c.frameworkRules],
-          controlDomain: c.controlDomain,
-          frameworkType: c.frameworkType,
-          frameworkCategory: c.frameworkCategory,
-          frameworkSubcategory: c.frameworkSubcategory,
-          description: c.description,
-          primaryDocuments: c.primaryDocuments,
-          secondaryDocuments: c.secondaryDocuments,
-          lastUpdated: c.lastUpdated
-        }));
-        setRulebook(mappedData);
+        console.error('Failed to load compliance rulebook:', err);
+        setLoadError(err.response?.data?.detail || 'Failed to load framework controls from the server.');
+        setRulebook([]);
       } finally {
         setLoading(false);
       }
@@ -345,8 +316,39 @@ export default function FrameworkManagement({ isReadOnly = true }) {
     }
   ];
 
+  const handleExportCsv = () => {
+    const escapeCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const headers = ['Framework Rules', 'Control Domain', 'Framework Type', 'Category', 'Subcategory', 'Description', 'Primary Documents', 'Secondary Documents'];
+    const rows = rulebook.map(r => [
+      escapeCell(r.frameworkRules),
+      escapeCell(r.controlDomain),
+      escapeCell(r.frameworkType),
+      escapeCell(r.frameworkCategory),
+      escapeCell(r.frameworkSubcategory),
+      escapeCell(r.description),
+      escapeCell((r.primaryDocuments || []).join('; ')),
+      escapeCell((r.secondaryDocuments || []).join('; '))
+    ].join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'CyberAries_Framework_Controls.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+    showToast(`Exported ${rulebook.length} controls to CSV.`);
+  };
+
   return (
     <div className="page-container">
+      {loadError && (
+        <div style={{ padding: '12px 16px', marginBottom: '16px', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626', borderRadius: '8px', fontSize: '13.5px' }}>
+          {loadError}
+        </div>
+      )}
       {/* Toast Notification */}
       {toastMessage && (
         <div style={{
@@ -384,7 +386,7 @@ export default function FrameworkManagement({ isReadOnly = true }) {
           <p className="page-subtitle">Framework management, regulatory control rules, and compliance documentation registry.</p>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
-          <button className="btn btn-secondary" onClick={() => alert('Exporting framework rules database...')}>
+          <button className="btn btn-secondary" onClick={handleExportCsv} disabled={loading || rulebook.length === 0}>
             Export Database
           </button>
         </div>

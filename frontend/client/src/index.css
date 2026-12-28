@@ -1950,3 +1950,57 @@ body {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Historical Compliance Reports Table */
+.historical-reports-table {
+  min-width: 1050px;
+  width: 100%;
+  table-layout: auto !important;
+}
+
+.historical-reports-table th,
+.historical-reports-table td {
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: nowrap !important;
+  height: auto !important;
+  min-height: 52px;
+  box-sizing: border-box;
+}
+
+.historical-reports-table th {
+  padding: 12px 18px !important;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background-color: var(--bg-hover);
+  border-bottom: 2px solid var(--border-color);
+}
+
+.historical-reports-table td {
+  padding: 14px 18px !important;
+  font-size: 13.5px;
+  border-bottom: 1px solid var(--border-color);
+  background-color: #FFFFFF;
+}
+
+.historical-reports-table tr:hover td {
+  background-color: var(--bg-hover);
+}
+
+.table-scrollable::-webkit-scrollbar {
+  height: 6px;
+}
+
+.table-scrollable::-webkit-scrollbar-track {
+  background: var(--bg-secondary, #F1F3F4);
+  border-radius: 4px;
+}
+
+.table-scrollable::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 4px;
+}
+
+.table-scrollable::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}

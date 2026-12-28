@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 
 export default function Sidebar({ isOpen, onClose }) {
-  const { logout, settings } = useApp();
+  const { logout } = useApp();
   const navigate = useNavigate();
 
   const handleLogout = () => {

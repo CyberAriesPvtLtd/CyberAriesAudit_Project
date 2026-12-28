@@ -18,6 +18,26 @@ axiosClient.interceptors.request.use((config) => {
   return config;
 });
 
+// Response interceptor to catch 401 Unauthorized (session expired)
+axiosClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response && error.response.status === 401) {
+      const isLoginRequest = error.config && error.config.url && error.config.url.includes('/auth/login');
+      if (!isLoginRequest) {
+        localStorage.removeItem('cyberaries_token');
+        localStorage.removeItem('cyberaries_user');
+        sessionStorage.setItem('auditor_session_expired_message', 'Your session has expired. Please log in again to continue.');
+        window.dispatchEvent(new Event('auditor_session_expired'));
+        if (!window.location.pathname.includes('/login')) {
+          window.location.href = '/login?expired=1';
+        }
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 // ─── Authentication Endpoints ─────────────────────────────────────
 
 export const login = async (username, password) => {
@@ -47,6 +67,11 @@ export const getControls = async () => {
 
 export const getAuditFrameworks = async () => {
   const { data } = await axiosClient.get('/audit-framework/');
+  return data;
+};
+
+export const getAuditFrameworkById = async (frameworkId) => {
+  const { data } = await axiosClient.get(`/audit-framework/${frameworkId}`);
   return data;
 };
 
@@ -121,7 +146,7 @@ export const updateEvidenceStatus = async (evidenceItemId, status, userId, clien
     payload.client_feedback = client_feedback;
   }
   const { data } = await axiosClient.put(
-    /evidence-files/,
+    `/evidence-files/${evidenceItemId}`,
     payload
   );
   return data;
@@ -169,6 +194,91 @@ export const aiSynthesizeControl = async (auditControlId, { raw_note = '', compl
   return data;
 };
 
+// ─── Report Generation & Download ─────────────────────────────────
+
+export const generateAuditReport = async (frameworkId) => {
+  const { data } = await axiosClient.post(`/api/reports/generate/${frameworkId}`);
+  return data;
+};
+
+export const getAuditReports = async (frameworkId) => {
+  try {
+    const { data } = await axiosClient.get(`/api/reports/list/${frameworkId}`);
+    return data;
+  } catch (err) {
+    console.warn('[CyberAries] Could not fetch remote reports:', err.message);
+    return null;
+  }
+};
+
+export const updateAuditReportStatus = async (frameworkId, reportId, status) => {
+  try {
+    const { data } = await axiosClient.put(`/api/reports/${frameworkId}/${reportId}/status`, { status });
+    return data;
+  } catch (err) {
+    console.warn('[CyberAries] Could not sync report status to backend:', err.message);
+    return null;
+  }
+};
+
+export const deleteAuditReport = async (frameworkId, reportId) => {
+  try {
+    const { data } = await axiosClient.delete(`/api/reports/${frameworkId}/${reportId}`);
+    return data;
+  } catch (err) {
+    console.warn('[CyberAries] Could not delete report on backend:', err.message);
+    return null;
+  }
+};
+
+export const getReportPreview = async (frameworkId) => {
+  const { data } = await axiosClient.get(`/api/reports/preview/${frameworkId}`);
+  return data;
+};
+
+export const downloadAuditReport = async (frameworkId) => {
+  try {
+    const response = await axiosClient.get(`/api/reports/download/${frameworkId}`, {
+      responseType: 'blob',
+    });
+
+    const disposition = response.headers['content-disposition'] || '';
+    const match = disposition.match(/filename="?([^";]+)"?/i);
+    const fileName = match ? match[1] : 'CSCRF_Audit_Report.docx';
+
+    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', fileName);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+
+    return fileName;
+  } catch (err) {
+    let message = err.message || 'Failed to download report.';
+    const body = err.response?.data;
+    try {
+      let text = null;
+      if (typeof Blob !== 'undefined' && body instanceof Blob) {
+        text = await body.text();
+      } else if (typeof body === 'string') {
+        text = body;
+      } else if (body && typeof body === 'object' && body.detail) {
+        text = JSON.stringify(body);
+      }
+      if (text) {
+        const parsed = JSON.parse(text);
+        if (typeof parsed.detail === 'string') message = parsed.detail;
+      }
+    } catch {
+      /* keep fallback error message */
+    }
+    throw new Error(message);
+  }
+};
+
 // Default export for convenience
 const api = {
   login,
@@ -182,6 +292,12 @@ const api = {
   getAuditControlsByFramework,
   evaluateAuditControl,
   aiSynthesizeControl,
+  generateAuditReport,
+  getReportPreview,
+  downloadAuditReport,
+  getAuditReports,
+  updateAuditReportStatus,
+  deleteAuditReport,
   getEvidenceByCompany,
   getEvidenceForAuditControl,
   getEvidenceBatch,

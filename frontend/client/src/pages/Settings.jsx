@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useClient } from '../context/ClientContext';
-import { Settings as SettingsIcon, ShieldCheck, Mail, Save } from 'lucide-react';
+import { Settings as SettingsIcon, ShieldCheck, Save } from 'lucide-react';
 
 export default function Settings() {
-  const { settings, updatePreferences } = useClient();
+  const { settings, updatePreferences, currentUser, currentAudit, assignedAudits } = useClient();
   const [activeTab, setActiveTab] = useState('preferences');
 
   // Preference Form states
@@ -66,7 +66,7 @@ export default function Settings() {
             className={`settings-nav-item ${activeTab === 'auditor' ? 'active' : ''}`}
             onClick={() => setActiveTab('auditor')}
           >
-            <ShieldCheck size={16} style={{ marginRight: '8px' }} /> Assigned Auditor
+            <ShieldCheck size={16} style={{ marginRight: '8px' }} /> Engagement Details
           </button>
         </div>
 
@@ -157,47 +157,32 @@ export default function Settings() {
               </form>
             </div>
           ) : (
-            /* Tab 2: Assigned Auditor Contact */
+            /* Tab 2: Engagement Details */
             <div id="pane-auditor">
-              <h3 className="settings-pane-title">Assigned Security Auditor Details</h3>
-              
+              <h3 className="settings-pane-title">Active Engagement Overview</h3>
+
               <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', marginBottom: '24px', lineHeight: 1.5 }}>
-                Your SOC 2 Type II audit is monitored by a certified compliance inspector. Review their credentials details below or contact them directly.
+                Your organization's compliance workspace is managed through CyberAries GRC. Contact your CyberAries administrator if you require scope or user changes.
               </p>
 
-              <div style={{ border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '24px', display: 'flex', alignItems: 'center', gap: '20px', backgroundColor: 'var(--bg-hover)' }}>
-                <div style={{ width: '56px', height: '56px', borderRadius: '50%', backgroundColor: '#E8F0FE', color: '#1A73E8', fontWeight: 700, fontSize: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(26, 115, 232, 0.2)' }}>
-                  EF
-                </div>
-                <div>
-                  <span style={{ fontWeight: 700, fontSize: '16px', display: 'block', color: 'var(--text-primary)' }}>Dr. Evelyn Foster</span>
-                  <span style={{ fontSize: '13px', color: 'var(--text-secondary)', display: 'block', marginTop: '2px' }}>Assigned Framework Auditor</span>
-                  <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block', marginTop: '4px' }}>Expertise: ISO 27001, SOC 2, HIPAA compliance testing</span>
-                </div>
-              </div>
-
-              <div style={{ marginTop: '24px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px', fontSize: '13.5px' }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>Direct Work Email</span>
-                  <strong style={{ color: 'var(--text-primary)' }}>evelyn.f@cyberaries.com</strong>
+                  <span style={{ color: 'var(--text-secondary)' }}>Client Organization</span>
+                  <strong style={{ color: 'var(--text-primary)' }}>{currentUser?.companyName || '—'}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px', fontSize: '13.5px' }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>Verification Office ID</span>
-                  <strong style={{ color: 'var(--text-primary)' }}>AUD-001</strong>
+                  <span style={{ color: 'var(--text-secondary)' }}>Active Audit Framework</span>
+                  <strong style={{ color: 'var(--text-primary)' }}>{currentAudit || '—'}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px', fontSize: '13.5px' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Assigned Frameworks Count</span>
+                  <strong style={{ color: 'var(--text-primary)' }}>{assignedAudits?.length || 0}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '4px', fontSize: '13.5px' }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>Compliance Agency</span>
-                  <strong style={{ color: 'var(--text-primary)' }}>CyberAries Quality Assurance Dept.</strong>
+                  <span style={{ color: 'var(--text-secondary)' }}>Assurance Platform</span>
+                  <strong style={{ color: 'var(--text-primary)' }}>CyberAries Audit &amp; Assurance</strong>
                 </div>
               </div>
-
-              <button 
-                className="btn btn-secondary" 
-                style={{ marginTop: '28px', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
-                onClick={() => window.location.href='mailto:evelyn.f@cyberaries.com?subject=SOC2%20Audit%20Aether%20Technologies'}
-              >
-                <Mail size={16} /> Send Auditor Message
-              </button>
             </div>
           )}
 

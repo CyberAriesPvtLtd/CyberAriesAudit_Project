@@ -1,7 +1,7 @@
 from sqlalchemy.orm import relationship
 from sqlalchemy.ext.mutable import MutableList
 from sqlalchemy.dialects.postgresql import ARRAY
-from sqlalchemy import Column, String, DateTime, Index
+from sqlalchemy import Column, String, Integer, DateTime, Index
 from datetime import datetime, timezone
 
 from app.database import Base
@@ -36,10 +36,17 @@ class Controls(Base):
         default=list,
     )
 
-    # ── Static report columns (seeded from Excel) ──
-    system_entity = Column(String, nullable=True)         # System (RE / Vendor) — e.g. "Governance Team", "IT Team"
-    cia_classification = Column(String, nullable=True)    # C/I/A — e.g. "C", "I", "A", "C/I", "C/I/A"
-    test_procedure = Column(String, nullable=True)        # Test Cases Used — e.g. "Password policy review"
+    # ── Static report columns (seeded from report_control/*.xlsx) ──
+    system_entity = Column(String, nullable=True)              # Col 4: System (RE / Vendor)
+    cia_classification = Column(String, nullable=True)         # Col 7: C/I/A
+    test_procedure = Column(String, nullable=True)             # Col 8: Test Cases Used
+    report_desc = Column(String, nullable=True)                # Col 3: Description of Finding(s) (short canonical title)
+    default_root_cause = Column(String, nullable=True)         # Col 9: Default Compliant Root Cause Analysis
+    default_impact = Column(String, nullable=True)             # Col 10: Default Compliant Impact Analysis
+    default_recommendation = Column(String, nullable=True)     # Col 11: Default Compliant Corrective Measures / Recommendations
+    default_remediation_days = Column(Integer, nullable=True)  # Col 12: Default Compliant Days
+    default_management_response = Column(String, nullable=True) # Col 13: Default Compliant Management Response
+    report_evidence_required = Column(String, nullable=True)   # Col 15: Report-specific Evidence Required text
 
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 

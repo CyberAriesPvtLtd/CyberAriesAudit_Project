@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
-import { Building2, Users, ShieldAlert, FileText, ClipboardList, Activity, ArrowRight, UploadCloud } from 'lucide-react';
+import { Building2, Users, ShieldAlert, ClipboardList, Activity, ArrowRight, BookOpen } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 
 export default function Dashboard() {
@@ -8,24 +8,21 @@ export default function Dashboard() {
   const navigate = useNavigate();
 
   const totalClients = clients.length;
-  const uniqueFrameworks = new Set(rulebook.map(r => r.frameworkType)).size;
+  const uniqueFrameworks = new Set(rulebook.map((r) => r.frameworkType).filter(Boolean)).size;
   const totalAssignedAudits = audits.length;
-  const activeAuditorsCount = auditors.filter(a => a.status === 'Active').length;
+  const activeAuditorsCount = auditors.length;
 
-  // Filter lists for dashboard summary
-  const recentAudits = audits.slice(0, 3);
-  const pendingAudits = audits.filter(a => a.status === 'Pending Review').slice(0, 3);
-  const recentClients = clients.slice(0, 3);
+  const recentAudits = audits.slice(0, 5);
+  const pendingAudits = audits.filter((a) => a.status === 'Pending' || a.status === 'In Progress').slice(0, 5);
+  const recentClients = clients.slice(0, 5);
   const recentLogs = activities.slice(0, 5);
-
-  const mockDocuments = [];
 
   return (
     <div className="page-container">
       <div className="page-header">
         <div className="page-title-section">
           <h1 className="page-title">Executive Dashboard</h1>
-          <p className="page-subtitle">Platform overview, active compliance statuses, and auditor telemetry.</p>
+          <p className="page-subtitle">Platform overview, active compliance audits, and auditor assignments.</p>
         </div>
         <div className="page-header-actions">
           <button className="btn btn-secondary" onClick={() => navigate('/system-activity')}>
@@ -41,7 +38,7 @@ export default function Dashboard() {
       <div className="metrics-grid">
         <div className="metric-card" style={{ borderLeft: '4px solid #1E293B' }}>
           <div className="metric-content">
-            <span className="metric-label">Total Clients</span>
+            <span className="metric-label">Total Client Users</span>
             <span className="metric-value">{totalClients}</span>
           </div>
           <div className="metric-icon-wrapper">
@@ -55,7 +52,7 @@ export default function Dashboard() {
             <span className="metric-value">{uniqueFrameworks}</span>
           </div>
           <div className="metric-icon-wrapper" style={{ backgroundColor: 'var(--primary-light)', color: 'var(--primary)' }}>
-            <Building2 size={24} />
+            <BookOpen size={24} />
           </div>
         </div>
 
@@ -71,7 +68,7 @@ export default function Dashboard() {
 
         <div className="metric-card" style={{ borderLeft: '4px solid #10B981' }}>
           <div className="metric-content">
-            <span className="metric-label">Active Auditors</span>
+            <span className="metric-label">Registered Auditors</span>
             <span className="metric-value">{activeAuditorsCount}</span>
           </div>
           <div className="metric-icon-wrapper" style={{ backgroundColor: '#E6F4EA', color: '#137333' }}>
@@ -82,12 +79,12 @@ export default function Dashboard() {
 
       {/* Main Dashboard Layout Grid */}
       <div className="dashboard-grid">
-        {/* Left Column: Tables & Updates */}
+        {/* Left Column */}
         <div>
-          {/* Section: Recent Audits */}
+          {/* Recent Audits */}
           <div className="dashboard-section-card">
             <div className="section-header">
-              <span className="section-title">Recent Audits in Progress</span>
+              <span className="section-title">Recent Audits</span>
               <Link to="/audit-management" style={{ fontSize: '13px', color: 'var(--primary)', textDecoration: 'none', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
                 Manage Audits <ArrowRight size={14} />
               </Link>
@@ -96,73 +93,80 @@ export default function Dashboard() {
               <table className="excel-table" style={{ border: 'none', borderRadius: '0' }}>
                 <thead>
                   <tr style={{ background: 'transparent' }}>
-                    <th style={{ borderBottom: '1px solid var(--border-color)' }}>ID</th>
+                    <th style={{ borderBottom: '1px solid var(--border-color)' }}>Audit Name</th>
                     <th style={{ borderBottom: '1px solid var(--border-color)' }}>Company</th>
-                    <th style={{ borderBottom: '1px solid var(--border-color)' }}>Auditor</th>
+                    <th style={{ borderBottom: '1px solid var(--border-color)' }}>Auditor(s)</th>
                     <th style={{ borderBottom: '1px solid var(--border-color)' }}>Framework</th>
-                    <th style={{ borderBottom: '1px solid var(--border-color)' }}>Progress</th>
+                    <th style={{ borderBottom: '1px solid var(--border-color)' }}>Target FY</th>
                     <th style={{ borderBottom: '1px solid var(--border-color)' }}>Status</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {recentAudits.map((a) => (
-                    <tr key={a.id}>
-                      <td style={{ fontWeight: '600' }}>{a.id}</td>
-                      <td>{a.company}</td>
-                      <td>{a.auditor}</td>
-                      <td>{a.rulebook}</td>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <div style={{ flexGrow: 1, height: '6px', backgroundColor: '#E2E8F0', borderRadius: '3px', width: '80px', overflow: 'hidden' }}>
-                            <div style={{ width: `${a.progress}%`, height: '100%', backgroundColor: a.progress === 100 ? '#10B981' : 'var(--primary)' }}></div>
-                          </div>
-                          <span style={{ fontSize: '11px', fontWeight: '600' }}>{a.progress}%</span>
-                        </div>
-                      </td>
-                      <td>
-                        <span className={`badge ${a.status === 'Completed' ? 'badge-completed' : a.status === 'Pending Review' ? 'badge-pending' : 'badge-in_progress'}`}>
-                          {a.status}
-                        </span>
+                  {recentAudits.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '20px' }}>
+                        No audits created yet.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    recentAudits.map((a) => (
+                      <tr key={a.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/audits/${a.id}`)}>
+                        <td style={{ fontWeight: '600' }}>{a.auditName || a.id}</td>
+                        <td>{a.company}</td>
+                        <td>{a.auditors?.length > 0 ? a.auditors.join(', ') : 'Unassigned'}</td>
+                        <td>{a.framework}</td>
+                        <td>{a.targetFY}</td>
+                        <td>
+                          <span className={`badge ${a.status === 'Completed' ? 'badge-completed' : a.status === 'Pending' ? 'badge-pending' : 'badge-in_progress'}`}>
+                            {a.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
 
-          {/* Section: Pending Audits / Reviews */}
+          {/* Pending / In Progress Audits */}
           <div className="dashboard-section-card">
             <div className="section-header">
-              <span className="section-title">Awaiting Auditor Review</span>
-              <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>High Priority Actions</span>
+              <span className="section-title">Active & Pending Audits</span>
+              <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Control Assignment & Tracking</span>
             </div>
             <div>
               <table className="excel-table">
                 <thead>
                   <tr style={{ background: 'transparent' }}>
                     <th style={{ borderBottom: '1px solid var(--border-color)' }}>ID</th>
-                    <th style={{ borderBottom: '1px solid var(--border-color)' }}>Auditor</th>
-                    <th style={{ borderBottom: '1px solid var(--border-color)' }}>Target Domain</th>
-                    <th style={{ borderBottom: '1px solid var(--border-color)' }}>Due Date</th>
+                    <th style={{ borderBottom: '1px solid var(--border-color)' }}>Company</th>
+                    <th style={{ borderBottom: '1px solid var(--border-color)' }}>Auditor(s)</th>
+                    <th style={{ borderBottom: '1px solid var(--border-color)' }}>Category</th>
                     <th style={{ borderBottom: '1px solid var(--border-color)' }}>Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {pendingAudits.length === 0 ? (
                     <tr>
-                      <td colSpan="5" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '20px' }}>No items pending review currently.</td>
+                      <td colSpan="5" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '20px' }}>
+                        No active or pending audits currently.
+                      </td>
                     </tr>
                   ) : (
                     pendingAudits.map((a) => (
                       <tr key={a.id}>
                         <td style={{ fontWeight: '600' }}>{a.id}</td>
-                        <td>{a.auditor}</td>
-                        <td>{a.rulebook}</td>
-                        <td style={{ color: 'var(--primary)', fontWeight: '500' }}>{a.dueDate}</td>
+                        <td>{a.company}</td>
+                        <td>{a.auditors?.length > 0 ? a.auditors.join(', ') : 'Unassigned'}</td>
+                        <td>{a.category || a.framework}</td>
                         <td>
-                          <button className="btn btn-secondary" style={{ padding: '4px 8px', fontSize: '12px' }} onClick={() => navigate('/audit-management')}>
-                            Review Evidence
+                          <button
+                            className="btn btn-secondary"
+                            style={{ padding: '4px 8px', fontSize: '12px' }}
+                            onClick={() => navigate(`/audits/${a.id}`)}
+                          >
+                            Manage Controls
                           </button>
                         </td>
                       </tr>
@@ -173,10 +177,10 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Section: Recent Client Updates */}
+          {/* Registered Client Contacts */}
           <div className="dashboard-section-card">
             <div className="section-header">
-              <span className="section-title">Recent Client Contact Updates</span>
+              <span className="section-title">Registered Client Contacts</span>
               <Link to="/clients" style={{ fontSize: '13px', color: 'var(--primary)', textDecoration: 'none', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
                 All Clients <ArrowRight size={14} />
               </Link>
@@ -187,100 +191,108 @@ export default function Dashboard() {
                   <tr style={{ background: 'transparent' }}>
                     <th style={{ borderBottom: '1px solid var(--border-color)' }}>Name</th>
                     <th style={{ borderBottom: '1px solid var(--border-color)' }}>Company</th>
-                    <th style={{ borderBottom: '1px solid var(--border-color)' }}>Phase</th>
+                    <th style={{ borderBottom: '1px solid var(--border-color)' }}>Username</th>
                     <th style={{ borderBottom: '1px solid var(--border-color)' }}>Email</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {recentClients.map((c) => (
-                    <tr key={c.id}>
-                      <td style={{ fontWeight: '500' }}>{c.name}</td>
-                      <td>{c.company}</td>
-                      <td>
-                        <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{c.auditPhase}</span>
+                  {recentClients.length === 0 ? (
+                    <tr>
+                      <td colSpan="4" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '20px' }}>
+                        No client users registered yet.
                       </td>
-                      <td style={{ color: 'var(--text-secondary)' }}>{c.email}</td>
                     </tr>
-                  ))}
+                  ) : (
+                    recentClients.map((c) => (
+                      <tr key={c.id}>
+                        <td style={{ fontWeight: '500' }}>{c.name}</td>
+                        <td>{c.company}</td>
+                        <td style={{ color: 'var(--text-secondary)' }}>{c.username}</td>
+                        <td style={{ color: 'var(--text-secondary)' }}>{c.email}</td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
         </div>
 
-        {/* Right Column: Documents, Activity Timeline */}
+        {/* Right Column */}
         <div>
-          {/* Section: Recent Uploads */}
+          {/* Registered Companies Summary */}
           <div className="dashboard-section-card">
             <div className="section-header">
-              <span className="section-title">Recent Uploaded Documents</span>
-              <button className="btn btn-secondary" style={{ padding: '4px 8px', fontSize: '12px' }} onClick={() => alert('Drag and drop files to start secure compliance upload')}>
-                <UploadCloud size={14} /> Upload
-              </button>
+              <span className="section-title">Registered Companies</span>
+              <Link to="/companies" style={{ fontSize: '12px', color: 'var(--primary)', textDecoration: 'none', fontWeight: 600 }}>
+                Manage
+              </Link>
             </div>
             <div style={{ padding: '16px 20px' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                {mockDocuments.length === 0 ? (
-                  <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '20px 0' }}>
-                    No recent documents uploaded.
-                  </div>
-                ) : (
-                  mockDocuments.map((doc, idx) => (
-                    <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '12px', borderBottom: idx < mockDocuments.length - 1 ? '1px solid #F1F5F9' : 'none', paddingBottom: '10px' }}>
-                      <div style={{ backgroundColor: 'var(--primary-light)', color: 'var(--primary)', padding: '8px', borderRadius: '6px' }}>
-                        <FileText size={18} />
-                      </div>
-                      <div style={{ flexGrow: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {doc.name}
+              {companies.length === 0 ? (
+                <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '20px 0' }}>
+                  No companies registered yet.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {companies.slice(0, 5).map((comp) => {
+                    const compAudits = audits.filter((a) => a.companyId === comp.id || a.company === comp.name).length;
+                    return (
+                      <div key={comp.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '10px', borderBottom: '1px solid #F1F5F9' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                          <div style={{ backgroundColor: '#F1F5F9', color: 'var(--text-primary)', padding: '7px', borderRadius: '6px' }}>
+                            <Building2 size={16} />
+                          </div>
+                          <div>
+                            <div style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)' }}>{comp.name}</div>
+                            <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>{comp.registrationNumber}</div>
+                          </div>
                         </div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-secondary)', display: 'flex', gap: '8px' }}>
-                          <span>{doc.size}</span>
-                          <span>•</span>
-                          <span>{doc.uploadedBy}</span>
-                        </div>
+                        <span className="badge badge-active" style={{ fontSize: '11px' }}>
+                          {compAudits} {compAudits === 1 ? 'Audit' : 'Audits'}
+                        </span>
                       </div>
-                      <button 
-                        onClick={() => alert(`Downloading: ${doc.name}`)}
-                        style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '11px', textDecoration: 'underline' }}
-                      >
-                        Retrieve
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Section: System Activity Feed */}
+          {/* System Activity Feed */}
           <div className="dashboard-section-card">
             <div className="section-header">
-              <span className="section-title">System Activity Timeline</span>
+              <span className="section-title">Session Activity Timeline</span>
               <Link to="/system-activity" style={{ fontSize: '12px', color: 'var(--primary)', textDecoration: 'none', fontWeight: 600 }}>
                 View Logs
               </Link>
             </div>
             <div style={{ padding: '20px 24px' }}>
-              <div className="timeline-list">
-                {recentLogs.map((log) => (
-                  <div key={log.id} className={`timeline-item ${log.type.toLowerCase()}`}>
-                    <span className="timeline-marker"></span>
-                    <div className="timeline-content">
-                      <span className="timeline-message">{log.message}</span>
-                      <div className="timeline-meta">
-                        <span className="timeline-time">{new Date(log.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
-                        <span>•</span>
-                        <span className="timeline-user">{log.user}</span>
+              {recentLogs.length === 0 ? (
+                <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '16px 0' }}>
+                  No session activity recorded yet.
+                </div>
+              ) : (
+                <div className="timeline-list">
+                  {recentLogs.map((log) => (
+                    <div key={log.id} className={`timeline-item ${log.type.toLowerCase()}`}>
+                      <span className="timeline-marker"></span>
+                      <div className="timeline-content">
+                        <span className="timeline-message">{log.message}</span>
+                        <div className="timeline-meta">
+                          <span className="timeline-time">
+                            {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                          <span>•</span>
+                          <span className="timeline-user">{log.user}</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
-
-          {/* Compliance Alerts Panel (Hidden for now until backend support is added) */}
         </div>
       </div>
     </div>

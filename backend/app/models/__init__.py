@@ -6,3 +6,4 @@ from .audit_control import AuditControl
 from .evidence_files import EvidenceItem
 from .audit_control_evidence import AuditControlEvidence
 from .control_cross_reference import ControlCrossReference
+from .generated_report import GeneratedReport

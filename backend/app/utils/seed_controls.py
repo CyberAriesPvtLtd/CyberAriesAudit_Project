@@ -138,16 +138,16 @@ CANONICAL_VALUES = {
 }
 
 
-# Fields refreshed on an existing row when the sheet changes.
+# Fields refreshed on an existing row when the UI controls sheet changes.
+# Static report columns (system_entity, cia_classification, test_procedure,
+# report_desc, default_*, report_evidence_required) are exclusively owned by
+# seed_report_controls.py so UI Excel uploads never wipe report metadata.
 UPDATABLE_FIELDS = (
     "framework_rules",
     "control_domain",
     "control_desc",
     "primary_evidence",
     "secondary_evidence",
-    "system_entity",
-    "cia_classification",
-    "test_procedure",
 )
 
 
@@ -319,6 +319,8 @@ def parse_workbook(path: Path):
 
         control_id = f"{base_key}-{pointer_index}"
 
+        # Report columns belong to seed_report_controls.py (data/report_control/*.xlsx).
+        # Keeping them None here avoids pulling stale values from UI control sheets.
         raw_rows.append({
             "audit_type": audit_type,
             "audit_category": audit_category,
@@ -329,9 +331,6 @@ def parse_workbook(path: Path):
             "control_desc": control_desc,
             "primary_evidence": split_evidence(get(row, "primary_evidence")),
             "secondary_evidence": split_evidence(get(row, "secondary_evidence")),
-            "system_entity": clean_text(get(row, "system_entity")),
-            "cia_classification": clean_text(get(row, "cia_classification")),
-            "test_procedure": clean_text(get(row, "test_procedure")),
             "_source": f"{path.name}:{row_number}",
         })
 
@@ -352,7 +351,7 @@ def load_all_controls():
         return parsed
 
     for path in xlsx_files:
-        if "CrossReference" in path.name:
+        if path.name.startswith("~$") or "CrossReference" in path.name:
             continue
 
         print(f"[CyberAries] Parsing {path.name}...")
@@ -453,4 +452,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     with SessionLocal() as session:
-        seed_controls(session, dry_run=args.dry_run)
+        seed_controls(session, dry_run=args.dry_run)

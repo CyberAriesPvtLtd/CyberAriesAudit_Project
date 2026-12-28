@@ -127,19 +127,20 @@ export default function ExcelTable({
     return () => document.removeEventListener('click', closeMenu);
   }, []);
 
+  const formatExportValue = (val) => {
+    if (val === undefined || val === null) return '';
+    if (Array.isArray(val)) return val.join('; ');
+    if (typeof val === 'object') return JSON.stringify(val);
+    return String(val);
+  };
+
   // Export functions
   const convertToCSV = (arr) => {
     if (arr.length === 0) return '';
-    const headers = columns.map(col => col.header).join(',');
+    const headers = columns.map(col => `"${String(col.header).replace(/"/g, '""')}"`).join(',');
     const rows = arr.map(row => {
       return columns.map(col => {
-        let val = row[col.accessor];
-        if (col.cell && typeof col.cell === 'function') {
-          // Attempt plain string representation if cell customizer is present
-          val = row[col.accessor];
-        }
-        // escape double quotes
-        const valStr = val !== undefined && val !== null ? String(val).replace(/"/g, '""') : '';
+        const valStr = formatExportValue(row[col.accessor]).replace(/"/g, '""');
         return `"${valStr}"`;
       }).join(',');
     });
@@ -157,17 +158,15 @@ export default function ExcelTable({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const handleExportExcel = (e) => {
     e.stopPropagation();
-    // Excel XML format or simple tab-delimited XLS representation.
-    // For universal compatibility without large libraries, tab-delimited Unicode txt/xls is standard.
     let tabContent = columns.map(col => col.header).join('\t') + '\n';
     sortedData.forEach(row => {
       tabContent += columns.map(col => {
-        const val = row[col.accessor];
-        return val !== undefined && val !== null ? String(val).replace(/\t/g, ' ') : '';
+        return formatExportValue(row[col.accessor]).replace(/[\t\r\n]+/g, ' ');
       }).join('\t') + '\n';
     });
 
@@ -179,6 +178,7 @@ export default function ExcelTable({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   // Status badge selector helper

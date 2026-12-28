@@ -1,14 +1,59 @@
-import React from 'react';
-import { Upload, Cpu, UserCheck, FileText, AlertTriangle } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Upload, Cpu, FileText, AlertTriangle } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 const Notifications = () => {
-  const notifications = [
-    { id: 1, type: 'upload', title: 'Client uploaded new evidence', desc: 'ABC Securities uploaded 3 documents for PR.AA.56', time: '5 min ago', icon: <Upload size={18} />, color: 'var(--primary-blue)' },
-    { id: 2, type: 'ai', title: 'AI analysis completed', desc: 'XYZ Finance - Data Backup control analysis finished', time: '15 min ago', icon: <Cpu size={18} />, color: 'var(--status-green-text)' },
-    { id: 3, type: 'deadline', title: 'Deadline approaching', desc: 'CSCRF Audit for PQR Capital is due in 2 days', time: '1 hr ago', icon: <AlertTriangle size={18} />, color: 'var(--accent-red)' },
-    { id: 4, type: 'report', title: 'Draft report generated', desc: 'Draft report ready for LMN Investments', time: '2 hrs ago', icon: <FileText size={18} />, color: 'var(--text-main)' },
-    { id: 5, type: 'manual', title: 'Manual review requested', desc: 'Your review is requested for ABC Securities - 3 controls', time: '3 hrs ago', icon: <UserCheck size={18} />, color: 'var(--status-yellow-text)' },
-  ];
+  const { selectedClient, selectedAudit, activeAuditData } = useAuth();
+  const [activeTab, setActiveTab] = useState('all');
+
+  const notifications = useMemo(() => {
+    const items = [];
+
+    (activeAuditData?.evidence || []).forEach((ev, idx) => {
+      items.push({
+        id: `ev-${ev.id || idx}`,
+        category: 'evidence',
+        title: `Evidence ${ev.status || 'Uploaded'}`,
+        desc: `${ev.client || selectedClient || 'Client'} uploaded ${ev.fileName} for ${ev.controlId}`,
+        time: ev.date || 'Recent',
+        icon: <Upload size={18} />,
+        color: 'var(--primary)'
+      });
+    });
+
+    (activeAuditData?.controls || [])
+      .filter(c => c.ai_notes || c.compliance_status === 'Non-Compliant')
+      .forEach((c, idx) => {
+        const code = (c.control?.framework_rules || []).join(', ') || c.control?.control_id || c.control_id;
+        items.push({
+          id: `ctrl-${c.id || idx}`,
+          category: c.compliance_status === 'Non-Compliant' ? 'important' : 'ai',
+          title: c.compliance_status === 'Non-Compliant' ? 'Non-Compliant control flagged' : 'AI note synthesized',
+          desc: `${selectedClient || 'Client'} (${selectedAudit || 'Audit'}) — ${code}`,
+          time: c.evaluated_at ? new Date(c.evaluated_at).toLocaleDateString() : 'Active',
+          icon: c.compliance_status === 'Non-Compliant' ? <AlertTriangle size={18} /> : <Cpu size={18} />,
+          color: c.compliance_status === 'Non-Compliant' ? '#C5221F' : '#137333'
+        });
+      });
+
+    (activeAuditData?.reports || []).forEach((r, idx) => {
+      items.push({
+        id: `rep-${r.id || idx}`,
+        category: 'reports',
+        title: 'Audit report record',
+        desc: `${r.file_name || r.name || 'DOCX Report'} (${r.status || 'Generated'})`,
+        time: r.created_at ? new Date(r.created_at).toLocaleDateString() : 'Generated',
+        icon: <FileText size={18} />,
+        color: 'var(--text-primary)'
+      });
+    });
+
+    return items;
+  }, [activeAuditData, selectedClient, selectedAudit]);
+
+  const filtered = activeTab === 'all'
+    ? notifications
+    : notifications.filter(n => n.category === activeTab);
 
   return (
     <div className="page-container" style={{ maxWidth: '800px', margin: '0 auto' }}>
@@ -17,27 +62,48 @@ const Notifications = () => {
       </div>
 
       <div className="card" style={{ padding: 0 }}>
-        <div style={{ display: 'flex', borderBottom: '1px solid var(--border-color)', padding: '16px 24px', gap: '16px' }}>
-          <button className="btn btn-primary" style={{ padding: '6px 16px', borderRadius: '20px' }}>All</button>
-          <button className="btn btn-outline" style={{ padding: '6px 16px', borderRadius: '20px', border: 'none' }}>Unread</button>
-          <button className="btn btn-outline" style={{ padding: '6px 16px', borderRadius: '20px', border: 'none' }}>Important</button>
+        <div style={{ display: 'flex', borderBottom: '1px solid var(--border-color)', padding: '16px 24px', gap: '12px', flexWrap: 'wrap' }}>
+          {[
+            { key: 'all', label: 'All' },
+            { key: 'evidence', label: 'Evidence Uploads' },
+            { key: 'important', label: 'Non-Compliant' },
+            { key: 'reports', label: 'Reports' }
+          ].map(tab => (
+            <button
+              key={tab.key}
+              className={`btn ${activeTab === tab.key ? 'btn-primary' : 'btn-outline'}`}
+              style={{ padding: '6px 16px', borderRadius: '20px', border: activeTab === tab.key ? undefined : 'none' }}
+              onClick={() => setActiveTab(tab.key)}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          {notifications.map(notif => (
-            <div key={notif.id} style={{ display: 'flex', padding: '20px 24px', borderBottom: '1px solid var(--border-color)', alignItems: 'flex-start', gap: '16px', transition: 'background-color 0.2s', cursor: 'pointer' }} onMouseOver={e => e.currentTarget.style.backgroundColor = 'var(--bg-main)'} onMouseOut={e => e.currentTarget.style.backgroundColor = 'transparent'}>
-              <div style={{ width: '40px', height: '40px', borderRadius: '50%', backgroundColor: `${notif.color}15`, color: notif.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                {notif.icon}
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                  <h4 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-main)' }}>{notif.title}</h4>
-                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{notif.time}</span>
-                </div>
-                <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>{notif.desc}</p>
-              </div>
+          {filtered.length === 0 ? (
+            <div style={{ padding: '32px 24px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '13.5px' }}>
+              No activity notifications found for the current filter.
             </div>
-          ))}
+          ) : (
+            filtered.map(notif => (
+              <div
+                key={notif.id}
+                style={{ display: 'flex', padding: '20px 24px', borderBottom: '1px solid var(--border-color)', alignItems: 'flex-start', gap: '16px' }}
+              >
+                <div style={{ width: '40px', height: '40px', borderRadius: '50%', backgroundColor: 'var(--bg-main)', color: notif.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  {notif.icon}
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                    <h4 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-main)' }}>{notif.title}</h4>
+                    <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{notif.time}</span>
+                  </div>
+                  <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>{notif.desc}</p>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

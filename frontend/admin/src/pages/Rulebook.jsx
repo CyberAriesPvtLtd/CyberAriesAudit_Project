@@ -8,40 +8,27 @@ import {
   CheckCircle2,
   AlertCircle,
   FileText,
-  ExternalLink,
+  Download,
   X,
   Check,
-  ChevronRight,
-  Info
 } from 'lucide-react';
-
-import {
-  formatDateDDMMYYYY
-} from '../data/frameworkRulesData';
+import { formatDateDDMMYYYY } from '../data/frameworkRulesData';
 
 export default function Rulebook() {
-  const { rulebook, uploadFramework } = useApp();
+  const { rulebook, uploadFramework, loadingData } = useApp();
 
-  // Upload Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
-
-  // Detail Modal States for Table Rows
   const [viewingDescriptionRow, setViewingDescriptionRow] = useState(null);
   const [viewingDocumentsRow, setViewingDocumentsRow] = useState(null);
 
-  // Upload Form Fields
   const [selectedFile, setSelectedFile] = useState(null);
-  const [referenceLink, setReferenceLink] = useState('');
-  const [description, setDescription] = useState('');
   const [validationError, setValidationError] = useState('');
   const [isDragging, setIsDragging] = useState(false);
-
-  // Toast State
+  const [uploading, setUploading] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
   const fileInputRef = useRef(null);
 
-  // Helper to trigger success toast
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => {
@@ -49,22 +36,18 @@ export default function Rulebook() {
     }, 4000);
   };
 
-  // Reset upload form
   const handleCloseUploadModal = () => {
     setIsModalOpen(false);
     setSelectedFile(null);
-    setReferenceLink('');
-    setDescription('');
     setValidationError('');
     setIsDragging(false);
   };
 
-  // File Handlers
   const handleFileSelect = (file) => {
     if (!file) return;
     const name = file.name.toLowerCase();
-    if (!name.endsWith('.xlsx') && !name.endsWith('.xls')) {
-      setValidationError('Only .xlsx and .xls Excel files are supported.');
+    if (!name.endsWith('.xlsx')) {
+      setValidationError('Only .xlsx Excel workbooks are supported.');
       setSelectedFile(null);
       return;
     }
@@ -96,29 +79,74 @@ export default function Rulebook() {
     }
   };
 
-  // Upload Excel File to Backend
   const handleUploadSubmit = async (e) => {
     e.preventDefault();
-
     if (!selectedFile) {
-      setValidationError('Please select or drag & drop an Excel file (.xlsx or .xls) to upload.');
+      setValidationError('Please select or drag & drop an .xlsx file to upload.');
       return;
     }
 
     try {
-      // Send the file directly to the backend — all parsing, normalization,
-      // and pointer indexing happens server-side in seed_controls.py
+      setUploading(true);
       const result = await uploadFramework(selectedFile);
       showToast(`Framework uploaded — ${result.inserted} controls inserted, ${result.updated} updated.`);
       handleCloseUploadModal();
     } catch (err) {
-      console.error('Failed to upload framework excel:', err);
       const detail = err?.response?.data?.detail || 'Failed to upload Excel file. Please check the file format.';
       setValidationError(detail);
+    } finally {
+      setUploading(false);
     }
   };
 
-
+  const handleExportDatabase = () => {
+    if (!rulebook || rulebook.length === 0) {
+      showToast('No controls available to export.');
+      return;
+    }
+    const headers = [
+      'Control ID',
+      'Framework Rules',
+      'Control Domain',
+      'Framework Type',
+      'Framework Category',
+      'Framework Subcategory',
+      'Description',
+      'Primary Documents',
+      'Secondary Documents',
+      'Last Updated',
+    ];
+    const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const rows = rulebook.map((row) =>
+      [
+        row.controlCode,
+        row.frameworkRules,
+        row.controlDomain,
+        row.frameworkType,
+        row.frameworkCategory,
+        row.frameworkSubcategory,
+        row.description,
+        getDocsArray(row.primaryDocuments).join('; '),
+        getDocsArray(row.secondaryDocuments).join('; '),
+        formatDateDDMMYYYY(row.lastUpdated),
+      ]
+        .map(escapeCsv)
+        .join(',')
+    );
+    const csv = [headers.map(escapeCsv).join(','), ...rows].join('\n');
+    const blob = new Blob([new Uint8Array([0xef, 0xbb, 0xbf]), csv], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `CyberAries_Rulebook_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${rulebook.length} controls to CSV.`);
+  };
 
   const formatFileSize = (bytes) => {
     if (!bytes) return '0 Bytes';
@@ -131,12 +159,11 @@ export default function Rulebook() {
   const getDocsArray = (docsProp) => {
     if (Array.isArray(docsProp)) return docsProp;
     if (typeof docsProp === 'string' && docsProp.trim()) {
-      return docsProp.split(',').map(s => s.trim()).filter(Boolean);
+      return docsProp.split(',').map((s) => s.trim()).filter(Boolean);
     }
     return [];
   };
 
-  // Domain Badge Helper
   const renderDomainBadge = (domain) => {
     const domStr = domain || '';
     let bg = '#E8F0FE'; let color = '#1A73E8'; let border = '#ADCEFE';
@@ -158,17 +185,15 @@ export default function Rulebook() {
         backgroundColor: bg,
         color: color,
         border: `1px solid ${border}`,
-        whiteSpace: 'nowrap'
+        whiteSpace: 'nowrap',
       }}>
-        {domStr}
+        {domStr || '—'}
       </span>
     );
   };
 
-  // Document Cell Helper (Horizontal compact chip + badge, max 1 visible chip to keep 100% clean table alignment)
   const renderDocsCell = (row, isPrimary = true) => {
     const docsList = getDocsArray(isPrimary ? row.primaryDocuments : row.secondaryDocuments);
-
     if (docsList.length === 0) {
       return <span style={{ color: 'var(--text-muted)', fontSize: '12px' }}>—</span>;
     }
@@ -208,9 +233,6 @@ export default function Rulebook() {
     );
   };
 
-  // ----------------------------------------------------
-  // TABLE COLUMNS (STRICT WIDTHS & ZERO OVERLAP)
-  // ----------------------------------------------------
   const columns = [
     {
       header: 'Framework Rules',
@@ -218,10 +240,9 @@ export default function Rulebook() {
       sortable: true,
       width: '210px',
       cell: (row) => {
-        // Prefer the array; fall back to splitting the comma-joined string
         const rulesArray = Array.isArray(row.frameworkRulesList) && row.frameworkRulesList.length > 0
           ? row.frameworkRulesList
-          : (row.frameworkRules ? String(row.frameworkRules).split(',').map(r => r.trim()).filter(Boolean) : []);
+          : (row.frameworkRules ? String(row.frameworkRules).split(',').map((r) => r.trim()).filter(Boolean) : []);
 
         if (rulesArray.length === 0) {
           return <span style={{ color: 'var(--text-muted)', fontSize: '12px' }}>—</span>;
@@ -255,14 +276,14 @@ export default function Rulebook() {
             ))}
           </div>
         );
-      }
+      },
     },
     {
       header: 'Control Domain',
       accessor: 'controlDomain',
       sortable: true,
       width: '130px',
-      cell: (row) => renderDomainBadge(row.controlDomain)
+      cell: (row) => renderDomainBadge(row.controlDomain),
     },
     {
       header: 'Framework Type',
@@ -280,11 +301,11 @@ export default function Rulebook() {
           backgroundColor: '#F8FAFC',
           color: 'var(--text-primary)',
           border: '1px solid var(--border-color)',
-          whiteSpace: 'nowrap'
+          whiteSpace: 'nowrap',
         }}>
           {row.frameworkType}
         </span>
-      )
+      ),
     },
     {
       header: 'Framework Category',
@@ -295,7 +316,7 @@ export default function Rulebook() {
         <span style={{ fontSize: '12.5px', color: 'var(--text-primary)', fontWeight: '500', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.frameworkCategory}>
           {row.frameworkCategory}
         </span>
-      )
+      ),
     },
     {
       header: 'Framework Subcategory',
@@ -306,7 +327,7 @@ export default function Rulebook() {
         <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.frameworkSubcategory}>
           {row.frameworkSubcategory}
         </span>
-      )
+      ),
     },
     {
       header: 'Description',
@@ -332,21 +353,21 @@ export default function Rulebook() {
             </button>
           </div>
         );
-      }
+      },
     },
     {
       header: 'Primary Documents',
       accessor: 'primaryDocuments',
       sortable: false,
       width: '170px',
-      cell: (row) => renderDocsCell(row, true)
+      cell: (row) => renderDocsCell(row, true),
     },
     {
       header: 'Secondary Documents',
       accessor: 'secondaryDocuments',
       sortable: false,
       width: '170px',
-      cell: (row) => renderDocsCell(row, false)
+      cell: (row) => renderDocsCell(row, false),
     },
     {
       header: 'Last Updated',
@@ -357,44 +378,24 @@ export default function Rulebook() {
         <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
           {formatDateDDMMYYYY(row.lastUpdated)}
         </span>
-      )
-    }
+      ),
+    },
   ];
 
-  // ----------------------------------------------------
-  // SEARCH & FILTERS (Dynamic)
-  // ----------------------------------------------------
-  const dynamicFrameworkTypes = [...new Set(rulebook.map(r => r.frameworkType).filter(Boolean))];
-  const dynamicControlDomains = [...new Set(rulebook.map(r => r.controlDomain).filter(Boolean))];
-  const dynamicFrameworkCategories = [...new Set(rulebook.map(r => r.frameworkCategory).filter(Boolean))];
-  const dynamicFrameworkSubcategories = [...new Set(rulebook.map(r => r.frameworkSubcategory).filter(Boolean))];
+  const dynamicFrameworkTypes = [...new Set(rulebook.map((r) => r.frameworkType).filter(Boolean))];
+  const dynamicControlDomains = [...new Set(rulebook.map((r) => r.controlDomain).filter(Boolean))];
+  const dynamicFrameworkCategories = [...new Set(rulebook.map((r) => r.frameworkCategory).filter(Boolean))];
+  const dynamicFrameworkSubcategories = [...new Set(rulebook.map((r) => r.frameworkSubcategory).filter(Boolean))];
 
   const filterOptions = [
-    {
-      label: 'Framework Type',
-      key: 'frameworkType',
-      options: dynamicFrameworkTypes
-    },
-    {
-      label: 'Control Domain',
-      key: 'controlDomain',
-      options: dynamicControlDomains
-    },
-    {
-      label: 'Framework Category',
-      key: 'frameworkCategory',
-      options: dynamicFrameworkCategories
-    },
-    {
-      label: 'Framework Subcategory',
-      key: 'frameworkSubcategory',
-      options: dynamicFrameworkSubcategories
-    }
+    { label: 'Framework Type', key: 'frameworkType', options: dynamicFrameworkTypes },
+    { label: 'Control Domain', key: 'controlDomain', options: dynamicControlDomains },
+    { label: 'Framework Category', key: 'frameworkCategory', options: dynamicFrameworkCategories },
+    { label: 'Framework Subcategory', key: 'frameworkSubcategory', options: dynamicFrameworkSubcategories },
   ];
 
   return (
     <div className="page-container">
-      {/* Success Toast */}
       {toastMessage && (
         <div style={{
           position: 'fixed',
@@ -411,7 +412,6 @@ export default function Rulebook() {
           gap: '10px',
           fontSize: '14px',
           fontWeight: '500',
-          animation: 'fadeIn 0.2s ease-in-out'
         }}>
           <CheckCircle2 size={18} color="#4ADE80" />
           <span>{toastMessage}</span>
@@ -424,23 +424,26 @@ export default function Rulebook() {
         </div>
       )}
 
-      {/* Page Header */}
       <div className="page-header">
         <div className="page-title-section">
           <h1 className="page-title">Compliance Rulebook & Controls</h1>
-          <p className="page-subtitle">Framework management, regulatory control rules, and compliance documentation registry.</p>
+          <p className="page-subtitle">
+            {loadingData
+              ? 'Loading live controls from server...'
+              : `${rulebook.length} SEBI CSCRF regulatory controls loaded from backend registry.`}
+          </p>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
-          <button className="btn btn-secondary" onClick={() => alert('Exporting framework rules database...')}>
+          <button className="btn btn-secondary" onClick={handleExportDatabase}>
+            <Download size={15} style={{ marginRight: '6px' }} />
             Export Database
           </button>
           <button className="btn btn-primary" onClick={() => setIsModalOpen(true)}>
-            + Add Control
+            + Upload Controls Excel
           </button>
         </div>
       </div>
 
-      {/* Framework Management Table */}
       <ExcelTable
         columns={columns}
         data={rulebook}
@@ -453,10 +456,9 @@ export default function Rulebook() {
       {/* MODAL 1: Upload Framework Excel */}
       <Modal isOpen={isModalOpen} onClose={handleCloseUploadModal} title="Upload Framework Excel">
         <form onSubmit={handleUploadSubmit}>
-          {/* FIELD 1: Excel Upload */}
           <div className="form-group" style={{ marginBottom: '20px' }}>
             <label className="form-label" style={{ fontWeight: '600', marginBottom: '8px', display: 'block' }}>
-              Excel Upload <span style={{ color: 'var(--primary)' }}>*</span>
+              Excel Upload (.xlsx) <span style={{ color: 'var(--primary)' }}>*</span>
             </label>
 
             {!selectedFile ? (
@@ -470,7 +472,7 @@ export default function Rulebook() {
                 <input
                   type="file"
                   ref={fileInputRef}
-                  accept=".xlsx, .xls"
+                  accept=".xlsx"
                   onChange={handleInputChange}
                   style={{ display: 'none' }}
                 />
@@ -497,7 +499,7 @@ export default function Rulebook() {
                 </div>
 
                 <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                  Supports: .xlsx, .xls
+                  Supports: .xlsx
                 </p>
               </div>
             ) : (
@@ -511,7 +513,7 @@ export default function Rulebook() {
                     color: '#FFFFFF',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'center'
+                    justifyContent: 'center',
                   }}>
                     <FileSpreadsheet size={22} />
                   </div>
@@ -534,9 +536,9 @@ export default function Rulebook() {
                     backgroundColor: '#FFFFFF',
                     padding: '4px 10px',
                     borderRadius: '9999px',
-                    border: '1px solid #A8DAB5'
+                    border: '1px solid #A8DAB5',
                   }}>
-                    <Check size={14} /> Upload Success State
+                    <Check size={14} /> Ready
                   </span>
 
                   <button
@@ -551,7 +553,7 @@ export default function Rulebook() {
                       color: 'var(--text-secondary)',
                       cursor: 'pointer',
                       padding: '4px',
-                      borderRadius: '4px'
+                      borderRadius: '4px',
                     }}
                     title="Remove file"
                   >
@@ -569,44 +571,13 @@ export default function Rulebook() {
             )}
           </div>
 
-          {/* FIELD 2: Reference Link (Optional) */}
-          <div className="form-group" style={{ marginBottom: '20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <label className="form-label" style={{ fontWeight: '500', margin: 0 }}>Reference Link</label>
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Optional</span>
-            </div>
-            <input
-              type="url"
-              className="form-input"
-              placeholder="https://example.com/framework-document"
-              value={referenceLink}
-              onChange={(e) => setReferenceLink(e.target.value)}
-            />
-          </div>
-
-          {/* FIELD 3: Description (Optional) */}
-          <div className="form-group" style={{ marginBottom: '24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <label className="form-label" style={{ fontWeight: '500', margin: 0 }}>Description</label>
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Optional</span>
-            </div>
-            <textarea
-              className="form-input"
-              style={{ minHeight: '90px', fontFamily: 'inherit', resize: 'vertical' }}
-              placeholder="Enter framework upload notes or description..."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-
-          {/* Modal Footer Buttons */}
           <div className="modal-footer" style={{ margin: '24px -24px -24px -24px' }}>
-            <button type="button" className="btn btn-secondary" onClick={handleCloseUploadModal}>
+            <button type="button" className="btn btn-secondary" onClick={handleCloseUploadModal} disabled={uploading}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary" disabled={uploading}>
               <UploadCloud size={16} style={{ marginRight: '6px' }} />
-              Upload Framework
+              {uploading ? 'Uploading...' : 'Upload Framework'}
             </button>
           </div>
         </form>
@@ -642,21 +613,10 @@ export default function Rulebook() {
               fontSize: '13.5px',
               color: 'var(--text-primary)',
               lineHeight: '1.6',
-              whiteSpace: 'pre-wrap'
+              whiteSpace: 'pre-wrap',
             }}>
               {viewingDescriptionRow.description}
             </div>
-
-            {viewingDescriptionRow.referenceLink && (
-              <a
-                href={viewingDescriptionRow.referenceLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ fontSize: '13px', color: 'var(--primary)', fontWeight: '500', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-              >
-                <ExternalLink size={14} /> Open Reference Document Link
-              </a>
-            )}
 
             <div className="modal-footer" style={{ margin: '16px -24px -24px -24px' }}>
               <button className="btn btn-secondary" onClick={() => setViewingDescriptionRow(null)}>
@@ -684,7 +644,6 @@ export default function Rulebook() {
               </p>
             </div>
 
-            {/* Primary Documents */}
             <div>
               <h5 style={{ fontSize: '12.5px', fontWeight: '600', color: 'var(--primary)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                 Primary Documents ({getDocsArray(viewingDocumentsRow.primaryDocuments).length})
@@ -701,7 +660,7 @@ export default function Rulebook() {
                       padding: '10px 14px',
                       backgroundColor: 'rgba(229, 57, 53, 0.05)',
                       border: '1px solid rgba(229, 57, 53, 0.2)',
-                      borderRadius: 'var(--radius-md)'
+                      borderRadius: 'var(--radius-md)',
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <FileText size={16} color="var(--primary)" />
@@ -714,7 +673,6 @@ export default function Rulebook() {
               </div>
             </div>
 
-            {/* Secondary Documents */}
             <div>
               <h5 style={{ fontSize: '12.5px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                 Secondary Documents ({getDocsArray(viewingDocumentsRow.secondaryDocuments).length})
@@ -731,7 +689,7 @@ export default function Rulebook() {
                       padding: '10px 14px',
                       backgroundColor: '#F8FAFC',
                       border: '1px solid var(--border-color)',
-                      borderRadius: 'var(--radius-md)'
+                      borderRadius: 'var(--radius-md)',
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <FileText size={16} color="var(--text-secondary)" />

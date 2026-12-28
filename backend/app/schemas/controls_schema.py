@@ -1,3 +1,4 @@
+from datetime import datetime
 from pydantic import BaseModel, computed_field, field_validator
 from typing import List, Optional
 
@@ -33,6 +34,13 @@ class ControlsCreate(BaseModel):
     system_entity: Optional[str] = None
     cia_classification: Optional[str] = None
     test_procedure: Optional[str] = None
+    report_desc: Optional[str] = None
+    default_root_cause: Optional[str] = None
+    default_impact: Optional[str] = None
+    default_recommendation: Optional[str] = None
+    default_remediation_days: Optional[int] = None
+    default_management_response: Optional[str] = None
+    report_evidence_required: Optional[str] = None
 
     @field_validator("primary_evidence", "secondary_evidence", mode="before")
     @classmethod
@@ -53,6 +61,13 @@ class ControlsUpdate(BaseModel):
     system_entity: Optional[str] = None
     cia_classification: Optional[str] = None
     test_procedure: Optional[str] = None
+    report_desc: Optional[str] = None
+    default_root_cause: Optional[str] = None
+    default_impact: Optional[str] = None
+    default_recommendation: Optional[str] = None
+    default_remediation_days: Optional[int] = None
+    default_management_response: Optional[str] = None
+    report_evidence_required: Optional[str] = None
 
     @field_validator("primary_evidence", "secondary_evidence", mode="before")
     @classmethod
@@ -74,6 +89,14 @@ class ControlsResponse(BaseModel):
     system_entity: Optional[str] = None
     cia_classification: Optional[str] = None
     test_procedure: Optional[str] = None
+    report_desc: Optional[str] = None
+    default_root_cause: Optional[str] = None
+    default_impact: Optional[str] = None
+    default_recommendation: Optional[str] = None
+    default_remediation_days: Optional[int] = None
+    default_management_response: Optional[str] = None
+    report_evidence_required: Optional[str] = None
+    created_at: Optional[datetime] = None
 
     # Comma-joined convenience fields for tables and exports. The arrays above
     # remain the source of truth.

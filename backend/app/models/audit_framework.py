@@ -1,5 +1,6 @@
 from sqlalchemy import Column, String, DateTime, ForeignKey
 from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.ext.mutable import MutableList
 from sqlalchemy.orm import relationship
 from datetime import datetime, timezone
 
@@ -24,7 +25,7 @@ class AuditFramework(Base):
         nullable=False,
         index=True
     )
-    assigned_auditors = Column(ARRAY(String), default=list)
+    assigned_auditors = Column(MutableList.as_mutable(ARRAY(String)), default=list, server_default="{}")
 
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 

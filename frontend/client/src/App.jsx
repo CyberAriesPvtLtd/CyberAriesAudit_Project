@@ -24,7 +24,7 @@ function ProtectedLayout({ children }) {
 
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
-  if (!currentUser) {
+  if (!currentUser || (currentUser.role || '').toLowerCase() !== 'client') {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
@@ -50,7 +50,7 @@ function ProtectedLayout({ children }) {
 // Redirects logged in users to Dashboard
 function PublicRoute({ children }) {
   const { currentUser } = useClient();
-  if (currentUser) {
+  if (currentUser && (currentUser.role || '').toLowerCase() === 'client') {
     return <Navigate to="/dashboard" replace />;
   }
   return children;

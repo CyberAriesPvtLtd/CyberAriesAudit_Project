@@ -11,11 +11,6 @@ from app.database import engine
 
 
 MIGRATION_STATEMENTS = [
-    # ── controls table: 3 new static/report columns ──
-    "ALTER TABLE controls ADD COLUMN IF NOT EXISTS system_entity VARCHAR",
-    "ALTER TABLE controls ADD COLUMN IF NOT EXISTS cia_classification VARCHAR",
-    "ALTER TABLE controls ADD COLUMN IF NOT EXISTS test_procedure VARCHAR",
-
     # ── audit_control table: dynamic evaluation columns ──
     "ALTER TABLE audit_control ADD COLUMN IF NOT EXISTS compliance_status VARCHAR",
     "ALTER TABLE audit_control ADD COLUMN IF NOT EXISTS risk_rating VARCHAR",
@@ -28,6 +23,13 @@ MIGRATION_STATEMENTS = [
     "ALTER TABLE audit_control ADD COLUMN IF NOT EXISTS remediation_days INTEGER",
     "ALTER TABLE audit_control ADD COLUMN IF NOT EXISTS management_response TEXT",
     "ALTER TABLE audit_control ADD COLUMN IF NOT EXISTS ai_notes TEXT",
+
+    # ── evidence_files table: review and feedback columns ──
+    "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS client_feedback VARCHAR",
+    "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS is_superseded BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS reviewed_by VARCHAR REFERENCES \"user\"(id)",
+    "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMP WITH TIME ZONE",
+    "ALTER TABLE audit_control ALTER COLUMN evaluated_at TYPE TIMESTAMP WITH TIME ZONE",
 ]
 
 
@@ -37,11 +39,9 @@ def run_migration():
         for stmt in MIGRATION_STATEMENTS:
             try:
                 conn.execute(text(stmt))
-                col_name = stmt.split("ADD COLUMN IF NOT EXISTS ")[1].split(" ")[0]
-                table_name = stmt.split("ALTER TABLE ")[1].split(" ")[0]
-                print(f"  ✓ {table_name}.{col_name}")
+                print(f"  [OK] {stmt}")
             except Exception as e:
-                print(f"  ⚠ Skipped (may already exist): {e}")
+                print(f"  [WARN] Migration statement skipped: {stmt} -> {e}")
     print("[Migration] Done.")
 
 

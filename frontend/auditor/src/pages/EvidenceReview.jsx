@@ -162,9 +162,9 @@ const EvidenceReview = () => {
   const rawControls = activeAuditData.controls || [];
   const evidenceItems = activeAuditData.evidence || [];
 
-  // Map controls for clean display in ExcelTable
+  // Map controls for clean display in ExcelTable with stable canonical sorting
   const mappedControls = useMemo(() => {
-    return rawControls.map(ac => {
+    const list = rawControls.map(ac => {
       const c = ac.control || {};
       const rules = c.framework_rules && c.framework_rules.length > 0
         ? c.framework_rules.join(', ')
@@ -193,8 +193,20 @@ const EvidenceReview = () => {
         riskRating: ac.risk_rating || null,
         status: ac.status || 'Pending Review',
         evidenceCount: linkedEvidence.length,
-        evidenceFiles: linkedEvidence
+        evidenceFiles: linkedEvidence,
+        createdAt: c.created_at || ac.created_at || null,
+        controlCode: c.control_id || ac.control_id || ''
       };
+    });
+
+    // Deterministic sort: keeps controls in immutable canonical order even when status, notes, or files change
+    return [...list].sort((a, b) => {
+      const timeA = new Date(a.createdAt || 0).getTime();
+      const timeB = new Date(b.createdAt || 0).getTime();
+      if (timeA !== timeB) return timeA - timeB;
+      const codeA = String(a.controlCode || a.ruleCode || a.id);
+      const codeB = String(b.controlCode || b.ruleCode || b.id);
+      return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
     });
   }, [rawControls, evidenceItems]);
 
@@ -260,7 +272,12 @@ const EvidenceReview = () => {
           <button
             onClick={(e) => {
               e.stopPropagation();
-              setDescModal({ title: row.ruleCode, description: row.description, testProcedure: row.testProcedure });
+              setDescModal({
+                title: row.ruleCode,
+                description: row.description,
+                testProcedure: row.testProcedure,
+                systemEntity: row.systemEntity
+              });
             }}
             className="btn btn-outline"
             style={{ padding: '3px 8px', fontSize: '11px', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--text-secondary)' }}
@@ -282,12 +299,34 @@ const EvidenceReview = () => {
       header: 'System / Entity',
       accessor: 'systemEntity',
       sortable: true,
-      width: '120px',
-      cell: (row) => (
-        <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 500 }}>
-          {row.systemEntity}
-        </span>
-      )
+      width: '180px',
+      cell: (row) => {
+        const raw = row.systemEntity || '';
+        const items = raw.split(';').map(s => s.trim()).filter(Boolean);
+        if (items.length === 0) {
+          return <span style={{ color: 'var(--text-muted)', fontSize: '12px' }}>-</span>;
+        }
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', padding: '2px 0' }}>
+            {items.map((item, idx) => (
+              <span
+                key={idx}
+                style={{
+                  fontSize: '11.5px',
+                  lineHeight: '1.35',
+                  color: 'var(--text-primary)',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '5px'
+                }}
+              >
+                <span style={{ color: 'var(--primary)', fontWeight: '700', fontSize: '12px', lineHeight: '1.2' }}>•</span>
+                <span>{item}</span>
+              </span>
+            ))}
+          </div>
+        );
+      }
     },
     {
       header: 'C/I/A',
@@ -534,7 +573,7 @@ const EvidenceReview = () => {
             searchPlaceholder="Search assigned controls by code, description, or domain..."
             searchKeys={['ruleCode', 'description', 'domain', 'systemEntity', 'complianceStatus', 'riskRating']}
             filterOptions={[
-              { label: 'Domain', key: 'domain', options: ['Governance', 'Identify', 'Protect', 'Detect', 'Respond', 'Recover'] },
+              { label: 'Domain', key: 'domain', options: [...new Set(mappedControls.map(c => c.domain).filter(Boolean))] },
               { label: 'Compliance Status', key: 'complianceStatus', options: ['Compliant', 'Partially Compliant', 'Non-Compliant', 'Not Applicable'] },
               { label: 'Risk Rating', key: 'riskRating', options: ['Critical', 'High', 'Medium', 'Low'] }
             ]}
@@ -590,14 +629,45 @@ const EvidenceReview = () => {
               </p>
             </div>
 
+            {descModal.systemEntity && (
+              <div style={{ marginBottom: '16px' }}>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                  System / Entity (RE / Vendor)
+                </label>
+                <div style={{ backgroundColor: 'var(--bg-hover)', padding: '10px 14px', borderRadius: '6px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                    {descModal.systemEntity.split(';').map(s => s.trim()).filter(Boolean).map((sys, idx) => (
+                      <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '12.5px', color: 'var(--text-primary)' }}>
+                        <span style={{ color: 'var(--primary)', fontWeight: 'bold' }}>•</span>
+                        <span>{sys}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {descModal.testProcedure && (
               <div style={{ marginBottom: '20px' }}>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
                   Test Procedure / Verification Guidance
                 </label>
-                <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.5', margin: 0, backgroundColor: 'var(--bg-hover)', padding: '12px', borderRadius: '6px' }}>
-                  {descModal.testProcedure}
-                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', backgroundColor: 'var(--bg-hover)', padding: '12px', borderRadius: '6px' }}>
+                  {String(descModal.testProcedure)
+                    .replace(/\\r\\n|\\n/g, '\n')
+                    .split(/(?:;|\r?\n)+/)
+                    .flatMap(chunk => chunk.split(/\s+(?=\d+[\.\)]\s+)/))
+                    .map(s => s.replace(/^\d+[\.\)]\s*/, '').trim())
+                    .filter(Boolean)
+                    .map((step, idx) => (
+                      <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-primary)', backgroundColor: '#E2E8F0', padding: '1px 6px', borderRadius: '4px', flexShrink: 0, marginTop: '2px' }}>
+                          {`TC-${String(idx + 1).padStart(2, '0')}`}
+                        </span>
+                        <span>{step}</span>
+                      </div>
+                    ))}
+                </div>
               </div>
             )}
 

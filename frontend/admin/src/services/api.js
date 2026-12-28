@@ -24,6 +24,27 @@ axiosClient.interceptors.request.use((config) => {
   return Promise.reject(error);
 });
 
+// Response interceptor to catch 401 Unauthorized (session expired)
+axiosClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response && error.response.status === 401) {
+      const isLoginRequest = error.config && error.config.url && error.config.url.includes('/auth/login');
+      if (!isLoginRequest) {
+        localStorage.removeItem('cyberaries_token');
+        localStorage.removeItem('cyberaries_user');
+        localStorage.removeItem('admin_user');
+        sessionStorage.setItem('admin_session_expired_message', 'Your admin session has expired. Please log in again to continue.');
+        window.dispatchEvent(new Event('admin_session_expired'));
+        if (!window.location.hash.includes('/login')) {
+          window.location.hash = '#/login?expired=1';
+        }
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 
 // ─── Health Check ───────────────────────────────────────────────
 
@@ -184,6 +205,37 @@ export const updateAuditControl = async (id, updates) => {
   return data;
 };
 
+// ─── Report Endpoints ─────────────────────────────────────────────
+
+export const getAuditReports = async (frameworkId) => {
+  const { data } = await axiosClient.get(`/api/reports/list/${frameworkId}`);
+  return data;
+};
+
+export const getReportPreview = async (frameworkId) => {
+  const { data } = await axiosClient.get(`/api/reports/preview/${frameworkId}`);
+  return data;
+};
+
+export const downloadAuditReport = async (frameworkId) => {
+  const response = await axiosClient.get(`/api/reports/download/${frameworkId}`, {
+    responseType: 'blob',
+  });
+  const disposition = response.headers['content-disposition'] || '';
+  const match = disposition.match(/filename="?([^";]+)"?/i);
+  const fileName = match ? match[1] : `CSCRF_Audit_Report_${frameworkId}.docx`;
+
+  const url = window.URL.createObjectURL(new Blob([response.data]));
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', fileName);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.URL.revokeObjectURL(url);
+  return fileName;
+};
+
 // Default export for convenience
 const api = {
   testDbConnection,
@@ -210,6 +262,9 @@ const api = {
   deleteAuditFramework,
   getAuditControlsByFramework,
   updateAuditControl,
+  getAuditReports,
+  getReportPreview,
+  downloadAuditReport,
 };
 
 export default api;

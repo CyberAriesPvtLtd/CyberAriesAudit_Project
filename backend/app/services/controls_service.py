@@ -1,7 +1,9 @@
 from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.controls import Controls
+from app.services import report_service
 
 
 def create_control(db: Session, control_data):
@@ -38,7 +40,8 @@ def get_all_controls(
         query = query.filter(Controls.audit_subcategory == audit_subcategory)
 
     return query.order_by(
-        Controls.created_at.asc()
+        Controls.created_at.asc().nulls_last(),
+        Controls.control_id.asc().nulls_last()
     ).all()
 
 
@@ -88,6 +91,7 @@ def update_control(
 
     db.commit()
     db.refresh(control)
+    report_service.invalidate_all_report_caches()
 
     return control
 
@@ -107,7 +111,15 @@ def delete_control(
             detail="Control not found"
         )
 
-    db.delete(control)
-    db.commit()
+    try:
+        db.delete(control)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete control because it is referenced by existing audits.",
+        )
 
+    report_service.invalidate_all_report_caches()
     return None

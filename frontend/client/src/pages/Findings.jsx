@@ -1,15 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useClient } from '../context/ClientContext';
-import { HelpCircle, Send, Paperclip, CheckCircle, Clock, FileText, AlertCircle, X } from 'lucide-react';
+import { AlertCircle, CheckCircle, Clock, ArrowRight, FileWarning, ShieldAlert } from 'lucide-react';
 
 export default function Findings() {
-  const { findings, addReplyToFinding, currentAudit, switchAudit, assignedAudits } = useClient();
+  const { findings, currentAudit, switchAudit, assignedAudits } = useClient();
   const [selectedFindingId, setSelectedFindingId] = useState('');
-  const [replyText, setReplyText] = useState('');
-  const [attachedFile, setAttachedFile] = useState(null);
-  const fileInputRef = useRef(null);
 
-  // Set default active finding or reset on findings list change
   useEffect(() => {
     if (findings.length > 0) {
       if (!findings.some(f => f.id === selectedFindingId)) {
@@ -22,32 +19,13 @@ export default function Findings() {
 
   const activeFinding = findings.find(f => f.id === selectedFindingId);
 
-  const handleSubmitReply = (e) => {
-    e.preventDefault();
-    if (!replyText.trim() && !attachedFile) return;
-
-    addReplyToFinding(selectedFindingId, replyText, attachedFile ? attachedFile.name : null);
-    setReplyText('');
-    setAttachedFile(null);
-  };
-
-  const handleFileAttach = (e) => {
-    if (e.target.files && e.target.files[0]) {
-      setAttachedFile(e.target.files[0]);
-    }
-  };
-
-  const removeAttachment = () => {
-    setAttachedFile(null);
-  };
-
   return (
     <div className="page-container">
       {/* Page Header */}
       <div className="page-header">
         <div className="page-title-section">
-          <h1 className="page-title">Auditor Questions & Findings</h1>
-          <p className="page-subtitle">Clarify controls deficiencies, reply to comments, and submit requested documents.</p>
+          <h1 className="page-title">Auditor Observations & Feedback</h1>
+          <p className="page-subtitle">Review auditor observations, rejected evidence feedback, and corrective action recommendations.</p>
         </div>
       </div>
 
@@ -62,13 +40,13 @@ export default function Findings() {
           </span>
           <select
             className="table-filter-select"
-            style={{ 
-              padding: '10px 24px 10px 34px', 
-              fontSize: '13px', 
-              fontWeight: '600', 
-              width: '100%', 
-              cursor: 'pointer', 
-              borderRadius: 'var(--radius-md)', 
+            style={{
+              padding: '10px 24px 10px 34px',
+              fontSize: '13px',
+              fontWeight: '600',
+              width: '100%',
+              cursor: 'pointer',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid var(--border-color)',
               backgroundColor: '#FFFFFF',
               color: 'var(--text-primary)',
@@ -84,186 +62,135 @@ export default function Findings() {
         </div>
       </div>
 
-      {/* Two-Column Chat Grid */}
+      {/* Two-Column Findings View */}
       <div className="findings-main-grid">
-        
-        {/* Left Side: Findings List */}
+        {/* Left Side: Live Findings List */}
         <div className="dashboard-section-card" style={{ padding: '16px', marginBottom: 0 }}>
-          <h3 className="section-title" style={{ fontSize: '14px', marginBottom: '12px', paddingLeft: '4px' }}>Reported Items</h3>
-          
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            {findings.map(finding => {
-              const isActive = finding.id === selectedFindingId;
-              return (
-                <button
-                  key={finding.id}
-                  onClick={() => {
-                    setSelectedFindingId(finding.id);
-                    setReplyText('');
-                    setAttachedFile(null);
-                  }}
-                  style={{
-                    display: 'block',
-                    textAlign: 'left',
-                    padding: '12px 14px',
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid',
-                    borderColor: isActive ? 'rgba(229,57,53,0.2)' : 'var(--border-color)',
-                    backgroundColor: isActive ? 'var(--primary-light)' : '#FFFFFF',
-                    color: isActive ? 'var(--primary)' : 'var(--text-primary)',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  <span style={{ fontSize: '13px', fontWeight: '700', display: 'block' }}>{finding.id}</span>
-                  <span style={{ fontSize: '12.5px', fontWeight: '500', display: 'block', marginTop: '2px', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-                    {finding.name}
-                  </span>
-                  
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '6px', fontSize: '10.5px', color: isActive ? 'var(--primary)' : 'var(--text-secondary)' }}>
-                    {finding.status === 'Resolved' ? (
-                      <>
-                        <CheckCircle size={10} style={{ color: '#10B981' }} />
-                        <span style={{ color: '#137333' }}>Response Submitted</span>
-                      </>
-                    ) : (
-                      <>
-                        <Clock size={10} />
-                        <span>Awaiting Response</span>
-                      </>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+          <h3 className="section-title" style={{ fontSize: '14px', marginBottom: '12px', paddingLeft: '4px' }}>
+            Reported Items ({findings.length})
+          </h3>
+
+          {findings.length === 0 ? (
+            <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '13px' }}>
+              <CheckCircle size={28} style={{ color: '#10B981', marginBottom: '8px' }} />
+              <div>No open auditor findings or rejected evidence items for {currentAudit || 'this audit'}.</div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {findings.map(finding => {
+                const isActive = finding.id === selectedFindingId;
+                return (
+                  <button
+                    key={finding.id}
+                    onClick={() => setSelectedFindingId(finding.id)}
+                    style={{
+                      display: 'block',
+                      textAlign: 'left',
+                      padding: '12px 14px',
+                      borderRadius: 'var(--radius-md)',
+                      border: '1px solid',
+                      borderColor: isActive ? 'rgba(229,57,53,0.3)' : 'var(--border-color)',
+                      backgroundColor: isActive ? 'var(--primary-light)' : '#FFFFFF',
+                      color: isActive ? 'var(--primary)' : 'var(--text-primary)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <span style={{ fontSize: '12px', fontWeight: '700', display: 'block' }}>{finding.controlName}</span>
+                    <span style={{ fontSize: '12px', fontWeight: '500', display: 'block', marginTop: '3px', color: 'var(--text-secondary)' }}>
+                      {finding.type}
+                    </span>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '6px', fontSize: '11px', color: isActive ? 'var(--primary)' : 'var(--text-secondary)' }}>
+                      {finding.status === 'Resolved' ? (
+                        <>
+                          <CheckCircle size={11} style={{ color: '#10B981' }} />
+                          <span style={{ color: '#137333' }}>Resolved</span>
+                        </>
+                      ) : (
+                        <>
+                          <Clock size={11} />
+                          <span>{finding.status}</span>
+                        </>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {/* Right Side: Active Chat Box */}
+        {/* Right Side: Selected Finding Details */}
         {activeFinding ? (
-          <div className="finding-card" style={{ display: 'flex', flexDirection: 'column', minHeight: '480px' }}>
-            {/* Chat Room Header */}
-            <div className="finding-card-header">
-              <div className="finding-card-title">
-                <span style={{ fontWeight: '700', color: 'var(--primary)' }}>{activeFinding.id}</span>
-                <span style={{ color: 'var(--text-muted)' }}>|</span>
-                <span style={{ fontWeight: '600', color: 'var(--text-primary)' }}>{activeFinding.name}</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
-                  Auditor: <strong>{activeFinding.auditor}</strong>
-                </span>
-                
-                <span className={`badge ${activeFinding.status === 'Resolved' ? 'badge-completed' : 'badge-pending'}`}>
-                  {activeFinding.status === 'Resolved' ? 'Response Submitted' : 'Pending Response'}
-                </span>
-              </div>
-            </div>
-
-            {/* Bubble Messages stream */}
-            <div className="finding-chats-box" style={{ flexGrow: 1, maxHeight: '350px', overflowY: 'auto' }}>
-              {activeFinding.comments.map((comment, index) => (
-                <div 
-                  key={index} 
-                  className={`chat-bubble ${comment.sender.toLowerCase() === 'auditor' ? 'auditor' : 'client'}`}
-                >
-                  <span style={{ fontSize: '11px', fontWeight: '700', opacity: 0.8, marginBottom: '2px' }}>
-                    {comment.name}
-                  </span>
-                  <div>{comment.message}</div>
-                  
-                  {comment.attachment && (
-                    <div style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      marginTop: '8px',
-                      padding: '6px 12px',
-                      borderRadius: 'var(--radius-sm)',
-                      backgroundColor: comment.sender.toLowerCase() === 'auditor' ? 'var(--bg-main)' : 'rgba(255,255,255,0.15)',
-                      fontSize: '12px',
-                      fontWeight: '550',
-                      border: '1px solid rgba(0,0,0,0.05)'
-                    }}>
-                      <FileText size={14} />
-                      <span>{comment.attachment}</span>
-                    </div>
-                  )}
-
-                  <span className="chat-time">
-                    {new Date(comment.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
+          <div className="finding-card" style={{ display: 'flex', flexDirection: 'column', padding: '24px', gap: '20px' }}>
+            <div className="finding-card-header" style={{ padding: 0, borderBottom: '1px solid var(--border-color)', paddingBottom: '16px' }}>
+              <div>
+                <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--primary)', marginBottom: '4px' }}>
+                  {activeFinding.type}
                 </div>
-              ))}
+                <h2 style={{ fontSize: '17px', fontWeight: '700', color: 'var(--text-primary)', margin: 0 }}>
+                  {activeFinding.controlName}
+                </h2>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span className="badge badge-pending">Severity: {activeFinding.severity}</span>
+                <span className={`badge ${activeFinding.status === 'Resolved' ? 'badge-completed' : 'badge-action-required'}`}>
+                  {activeFinding.status}
+                </span>
+              </div>
             </div>
 
-            {/* Reply Editor Form */}
-            <form onSubmit={handleSubmitReply} className="finding-response-form">
-              {attachedFile && (
-                <div style={{ 
-                  display: 'inline-flex', 
-                  alignItems: 'center', 
-                  gap: '6px', 
-                  backgroundColor: 'var(--bg-main)', 
-                  border: '1px solid var(--border-color)', 
-                  padding: '6px 12px', 
-                  borderRadius: 'var(--radius-sm)', 
-                  fontSize: '12.5px',
-                  marginBottom: '10px'
-                }}>
-                  <FileText size={14} style={{ color: 'var(--primary)' }} />
-                  <span>{attachedFile.name}</span>
-                  <button 
-                    type="button" 
-                    onClick={removeAttachment}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', color: 'var(--text-secondary)' }}
-                  >
-                    <X size={14} />
-                  </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {activeFinding.fileName && (
+                <div style={{ padding: '12px 14px', backgroundColor: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#991B1B' }}>
+                  <FileWarning size={16} />
+                  <span>Rejected Deliverable: <strong>{activeFinding.fileName}</strong></span>
                 </div>
               )}
 
-              <textarea
-                className="chat-textarea"
-                placeholder="Type your response to the Auditor here..."
-                value={replyText}
-                onChange={(e) => setReplyText(e.target.value)}
-              ></textarea>
-
-              <div className="chat-actions-row">
-                <input 
-                  type="file" 
-                  ref={fileInputRef} 
-                  style={{ display: 'none' }} 
-                  onChange={handleFileAttach}
-                />
-                <button 
-                  type="button" 
-                  className="attachment-trigger-btn"
-                  onClick={() => fileInputRef.current.click()}
-                >
-                  <Paperclip size={14} />
-                  <span>Attach Evidence File</span>
-                </button>
-                
-                <button 
-                  type="submit" 
-                  className="btn btn-primary" 
-                  style={{ padding: '8px 20px', fontSize: '13.5px' }}
-                  disabled={!replyText.trim() && !attachedFile}
-                >
-                  <Send size={14} /> Submit Response
-                </button>
+              <div style={{ backgroundColor: 'var(--bg-main)', padding: '16px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+                <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '6px' }}>
+                  Auditor Feedback / Observation
+                </div>
+                <p style={{ fontSize: '13.5px', color: 'var(--text-primary)', lineHeight: '1.6', margin: 0 }}>
+                  {activeFinding.description}
+                </p>
               </div>
-            </form>
+
+              {activeFinding.recommendation && (
+                <div style={{ backgroundColor: '#F8FAFC', padding: '16px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+                  <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '6px' }}>
+                    Recommended Corrective Action {activeFinding.remediationDays ? `(SLA: ${activeFinding.remediationDays} Days)` : ''}
+                  </div>
+                  <p style={{ fontSize: '13.5px', color: 'var(--text-primary)', lineHeight: '1.6', margin: 0 }}>
+                    {activeFinding.recommendation}
+                  </p>
+                </div>
+              )}
+
+              {activeFinding.date && (
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                  Recorded on: {activeFinding.date}
+                </div>
+              )}
+            </div>
+
+            <div style={{ marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'flex-end' }}>
+              <Link
+                to={`/control-details?id=${encodeURIComponent(activeFinding.controlId)}`}
+                className="btn btn-primary"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', textDecoration: 'none' }}
+              >
+                <ShieldAlert size={15} /> Open Control & Upload Evidence <ArrowRight size={15} />
+              </Link>
+            </div>
           </div>
         ) : (
-          <div className="finding-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '480px', color: 'var(--text-secondary)', fontSize: '14px' }}>
+          <div className="finding-card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '380px', color: 'var(--text-secondary)', fontSize: '14px' }}>
             <AlertCircle size={32} style={{ marginBottom: '12px', color: 'var(--text-muted)' }} />
-            <span>Select a reported finding item to reply.</span>
+            <span>{findings.length === 0 ? 'All controls are clear of rejected evidence or open observations.' : 'Select a finding item to view details.'}</span>
           </div>
         )}
-
       </div>
     </div>
   );

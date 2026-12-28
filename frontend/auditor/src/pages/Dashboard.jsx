@@ -1,19 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
-import { ClipboardList, Clock, CheckCircle, Cpu, Activity, ArrowRight, Calendar, Users } from 'lucide-react';
+import { ClipboardList, Clock, CheckCircle, Activity, Calendar, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import api from '../services/api';
 
 const Dashboard = () => {
+  const navigate = useNavigate();
   const {
     assignedClients,
     clientAuditsMapping,
     selectedClient,
     selectedAudit,
     activeAuditData,
+    auditsData,
     user
   } = useAuth();
-
 
   const totalClients = assignedClients.length;
   const totalAudits = Object.values(clientAuditsMapping).reduce((acc, curr) => acc + curr.length, 0);
@@ -27,23 +28,54 @@ const Dashboard = () => {
     { title: 'Completed Reviews', value: String(completedReviews), icon: <CheckCircle size={24} />, color: '#137333', bg: '#E6F4EA' },
   ];
 
+  // Build real activity feed from live workspace evidence, evaluations, and reports
   const recentActivity = [
-    { id: 1, action: `${selectedClient} uploaded new evidence for ${selectedAudit}`, time: '10 min ago' },
-    { id: 2, action: `AI analysis completed for ${selectedClient}`, time: '25 min ago' },
-    { id: 3, action: `Draft report generated for ${selectedClient} - ${selectedAudit}`, time: '1 hr ago' },
-  ];
+    ...(activeAuditData.evidence || []).slice(0, 3).map((ev, idx) => ({
+      id: `ev-${ev.id || idx}`,
+      action: `${ev.client || selectedClient || 'Client'} evidence "${ev.fileName}" (${ev.controlId}) — ${ev.status}`,
+      time: ev.date || 'Submitted'
+    })),
+    ...(activeAuditData.controls || [])
+      .filter(c => c.evaluated_at || c.compliance_status)
+      .slice(0, 3)
+      .map((c, idx) => ({
+        id: `ctrl-${c.id || idx}`,
+        action: `Evaluated ${(c.control?.framework_rules || []).join(', ') || c.control?.control_id || c.control_id} as ${c.compliance_status || c.status}`,
+        time: c.evaluated_at ? new Date(c.evaluated_at).toLocaleDateString() : 'Updated'
+      })),
+    ...(activeAuditData.reports || []).slice(0, 2).map((r, idx) => ({
+      id: `rep-${r.id || idx}`,
+      action: `Report ${r.file_name || r.name || 'DOCX'} (${r.status || 'Generated'})`,
+      time: r.created_at ? new Date(r.created_at).toLocaleDateString() : 'Generated'
+    }))
+  ].slice(0, 5);
 
-  const upcomingDeadlines = [
-    { id: 1, audit: `${selectedClient} ${selectedAudit} Audit`, due: 'Due in 5 days', urgent: true },
-    { id: 2, audit: 'XYZ Finance SEBI CSCRF Audit', due: 'Due in 15 days', urgent: false },
-    { id: 3, audit: 'Nova Logistics ISO 27001 Audit', due: 'Due in 25 days', urgent: false },
-  ];
+  // Build assigned engagements summary from real assigned clients/frameworks
+  const engagementRows = [];
+  assignedClients.forEach(client => {
+    (clientAuditsMapping[client] || []).forEach(auditName => {
+      const details = auditsData[client]?.[auditName];
+      const total = details?.stats?.assigned || 0;
+      const done = details?.stats?.completed || 0;
+      const pending = Math.max(0, total - done);
+      engagementRows.push({
+        id: `${client}-${auditName}`,
+        audit: `${client} — ${auditName}`,
+        due: `${done}/${total} controls completed (${pending} remaining)`,
+        urgent: pending > 0
+      });
+    });
+  });
 
   const pieData = [
-    { name: 'Compliant', value: activeAuditData.stats.completed, color: '#137333' },
+    { name: 'Compliant / Completed', value: activeAuditData.stats.completed, color: '#137333' },
     { name: 'Pending Review', value: activeAuditData.stats.pending, color: '#B06000' },
     { name: 'Under AI Review', value: activeAuditData.stats.aiReview, color: '#C5221F' },
-    { name: 'Not Uploaded', value: Math.max(0, activeAuditData.stats.assigned - activeAuditData.stats.completed - activeAuditData.stats.pending - activeAuditData.stats.aiReview), color: 'var(--text-muted)' },
+    {
+      name: 'In Progress / Open',
+      value: Math.max(0, activeAuditData.stats.assigned - activeAuditData.stats.completed - activeAuditData.stats.pending - activeAuditData.stats.aiReview),
+      color: 'var(--text-muted)'
+    },
   ];
 
   return (
@@ -51,7 +83,11 @@ const Dashboard = () => {
       <div className="page-header">
         <div className="page-title-section">
           <h1 className="page-title">Welcome, {user?.name || 'Auditor'}</h1>
-          <p className="page-subtitle">Here's what's happening with your audits today.</p>
+          <p className="page-subtitle">
+            {selectedClient
+              ? `Active workspace: ${selectedClient} — ${selectedAudit}`
+              : 'Here is a live summary of your assigned compliance engagements.'}
+          </p>
         </div>
       </div>
 
@@ -77,47 +113,71 @@ const Dashboard = () => {
             <span className="section-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Activity size={18} className="text-secondary" /> Recent Activity
             </span>
-            <button className="btn btn-secondary" style={{ padding: '4px 8px', fontSize: '12px' }}>View All</button>
+            <button
+              className="btn btn-secondary"
+              style={{ padding: '4px 8px', fontSize: '12px' }}
+              onClick={() => navigate('/evidence-review')}
+            >
+              View All
+            </button>
           </div>
           <div style={{ padding: '24px' }}>
-            <div className="timeline-list">
-              {recentActivity.map(activity => (
-                <div className="timeline-item system" key={activity.id}>
-                  <span className="timeline-marker" style={{ backgroundColor: 'var(--primary)' }}></span>
-                  <div className="timeline-content">
-                    <span className="timeline-message">{activity.action}</span>
-                    <div className="timeline-meta">
-                      <span className="timeline-time">{activity.time}</span>
+            {recentActivity.length === 0 ? (
+              <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0 }}>
+                No evidence uploads or evaluations recorded yet for the selected audit.
+              </p>
+            ) : (
+              <div className="timeline-list">
+                {recentActivity.map(activity => (
+                  <div className="timeline-item system" key={activity.id}>
+                    <span className="timeline-marker" style={{ backgroundColor: 'var(--primary)' }}></span>
+                    <div className="timeline-content">
+                      <span className="timeline-message">{activity.action}</span>
+                      <div className="timeline-meta">
+                        <span className="timeline-time">{activity.time}</span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
         <div className="dashboard-section-card">
           <div className="section-header">
             <span className="section-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Calendar size={18} className="text-secondary" /> Upcoming Deadlines
+              <Calendar size={18} className="text-secondary" /> Assigned Audits Summary
             </span>
-            <button className="btn btn-secondary" style={{ padding: '4px 8px', fontSize: '12px' }}>View All</button>
+            <button
+              className="btn btn-secondary"
+              style={{ padding: '4px 8px', fontSize: '12px' }}
+              onClick={() => navigate('/assigned-audits')}
+            >
+              View All
+            </button>
           </div>
           <div style={{ padding: '20px 24px' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              {upcomingDeadlines.map((deadline, idx) => (
-                <div key={deadline.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', borderBottom: idx < upcomingDeadlines.length - 1 ? '1px solid #F1F5F9' : 'none', paddingBottom: '10px' }}>
-                  <div style={{ flexGrow: 1 }}>
-                    <div style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)' }}>
-                      {deadline.audit}
-                    </div>
-                    <div style={{ fontSize: '11px', color: deadline.urgent ? 'var(--primary)' : 'var(--text-secondary)', fontWeight: deadline.urgent ? '600' : '400' }}>
-                      {deadline.due}
+            {engagementRows.length === 0 ? (
+              <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0 }}>
+                No audit frameworks are currently assigned to your account.
+              </p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {engagementRows.slice(0, 5).map((item, idx) => (
+                  <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', borderBottom: idx < Math.min(engagementRows.length, 5) - 1 ? '1px solid #F1F5F9' : 'none', paddingBottom: '10px' }}>
+                    <div style={{ flexGrow: 1 }}>
+                      <div style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)' }}>
+                        {item.audit}
+                      </div>
+                      <div style={{ fontSize: '11.5px', color: item.urgent ? 'var(--primary)' : 'var(--text-secondary)', fontWeight: item.urgent ? '600' : '400' }}>
+                        {item.due}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -164,20 +224,20 @@ const Dashboard = () => {
 
         <div className="dashboard-section-card">
           <div className="section-header">
-            <span className="section-title">My Performance</span>
+            <span className="section-title">Workspace Metrics</span>
           </div>
           <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', backgroundColor: 'var(--bg-hover)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
-              <span style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>Audits Completed</span>
+              <span style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>Controls Completed</span>
               <span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>{completedReviews}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', backgroundColor: 'var(--bg-hover)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
-              <span style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>Reports Approved</span>
-              <span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>{(activeAuditData.reports || []).filter(r => r.status === 'Approved').length}</span>
+              <span style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>Evidence Items Uploaded</span>
+              <span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>{(activeAuditData.evidence || []).length}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', backgroundColor: 'var(--bg-hover)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
-              <span style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>Avg. Review Time</span>
-              <span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>2.4 days</span>
+              <span style={{ fontSize: '13.5px', color: 'var(--text-secondary)' }}>Overall Completion Rate</span>
+              <span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>{activeAuditData.progress.score}%</span>
             </div>
           </div>
         </div>

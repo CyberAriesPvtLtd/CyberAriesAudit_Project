@@ -1,17 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api, { uploadEvidenceFile, deleteEvidenceItem as apiDeleteEvidenceItem } from '../services/api';
-import {
-  initialAllControls as mockControls,
-  initialAllFindings as mockFindings,
-  initialActivities as mockActivities,
-} from '../data/mockData';
 
 const ClientContext = createContext();
-
-// ─── Toggle ──────────────────────────────────────────────────────
-// Set VITE_USE_MOCK_API=true in frontend/client/.env to bypass the
-// backend entirely (useful for frontend devs who don't run Docker).
-const USE_MOCK = import.meta.env.VITE_USE_MOCK_API === 'true';
 
 const formatBytesForContext = (bytes, decimals = 2) => {
   if (!bytes || bytes === 0) return '0 Bytes';
@@ -31,88 +21,115 @@ const defaultSettings = {
 
 export const ClientProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(() => {
-    const saved = localStorage.getItem('cc_user');
-    return saved ? JSON.parse(saved) : null;
-  });
-
-  const [assignedAudits, setAssignedAudits] = useState(() => {
-    if (USE_MOCK) return Object.keys(mockControls);
-    return [];
-  });
-
-  const [clientAudits, setClientAudits] = useState(() => {
-    if (USE_MOCK) {
-      return Object.keys(mockControls).map((key, idx) => ({
-        id: `mock-audit-${idx}`,
-        audit_name: key,
-        audit_type: 'Framework Standard',
-        status: 'In Progress',
-        target_fy: '2026-12-31'
-      }));
+    try {
+      const saved = localStorage.getItem('cc_user');
+      const token = localStorage.getItem('cc_token');
+      if (saved && token) {
+        const parsed = JSON.parse(saved);
+        if ((parsed?.role || '').toLowerCase() === 'client') {
+          return parsed;
+        }
+      }
+    } catch {
+      /* ignore corrupt storage */
     }
-    return [];
+    localStorage.removeItem('cc_user');
+    localStorage.removeItem('cc_token');
+    return null;
   });
 
-  const [currentAudit, setCurrentAudit] = useState(() => {
-    const saved = localStorage.getItem('cc_current_audit');
-    if (saved) return saved;
-    if (USE_MOCK) return Object.keys(mockControls)[0];
-    return '';
-  });
-
-  const [allControls, setAllControls] = useState(() => {
-    if (USE_MOCK) {
-      const saved = localStorage.getItem('cc_all_controls');
-      return saved ? JSON.parse(saved) : mockControls;
-    }
-    return {};
-  });
-
-  // Maps auditName -> array of { id (audit_control id), backendControlId, ... }
-  // This lets uploadEvidence pass the real audit_control_id to the backend.
+  const [assignedAudits, setAssignedAudits] = useState([]);
+  const [clientAudits, setClientAudits] = useState([]);
+  const [currentAudit, setCurrentAudit] = useState(() => localStorage.getItem('cc_current_audit') || '');
+  const [allControls, setAllControls] = useState({});
   const [auditControlMap, setAuditControlMap] = useState({});
-
-  const [allFindings, setAllFindings] = useState(() => {
-    const saved = localStorage.getItem('cc_all_findings');
-    return saved ? JSON.parse(saved) : (USE_MOCK ? mockFindings : {});
-  });
-
-  const [activities, setActivities] = useState(() => {
-    const saved = localStorage.getItem('cc_activities');
-    return saved ? JSON.parse(saved) : (USE_MOCK ? mockActivities : []);
-  });
+  const [allFindings, setAllFindings] = useState({});
+  const [activities, setActivities] = useState([]);
 
   const [settings, setSettings] = useState(() => {
-    const saved = localStorage.getItem('cc_settings');
-    return saved ? JSON.parse(saved) : defaultSettings;
+    try {
+      const saved = localStorage.getItem('cc_settings');
+      return saved ? JSON.parse(saved) : defaultSettings;
+    } catch {
+      return defaultSettings;
+    }
   });
+
+  const resetWorkspaceState = useCallback(() => {
+    setAssignedAudits([]);
+    setClientAudits([]);
+    setCurrentAudit('');
+    setAllControls({});
+    setAuditControlMap({});
+    setAllFindings({});
+    setActivities([]);
+    localStorage.removeItem('cc_current_audit');
+    localStorage.removeItem('cc_all_controls');
+    localStorage.removeItem('cc_all_findings');
+    localStorage.removeItem('cc_activities');
+  }, []);
+
+  // Listen for global session expiration
+  useEffect(() => {
+    const handleExpired = () => {
+      setCurrentUser(null);
+      resetWorkspaceState();
+    };
+    window.addEventListener('cyberaries_session_expired', handleExpired);
+    return () => window.removeEventListener('cyberaries_session_expired', handleExpired);
+  }, [resetWorkspaceState]);
 
   // ─── Fetch real data from backend ─────────────────────────────
   const fetchClientData = useCallback(async () => {
-    if (USE_MOCK || !currentUser?.companyId) return;
+    if (!currentUser?.companyId) return;
 
     try {
+      if (!currentUser?.companyName && currentUser?.companyId) {
+        try {
+          const comp = await api.getCompanyById(currentUser.companyId);
+          if (comp?.company_name) {
+            setCurrentUser(prev => {
+              if (!prev) return prev;
+              const updated = {
+                ...prev,
+                companyName: comp.company_name,
+                industry: comp.industry || null,
+                registrationNo: comp.registration_no || null,
+              };
+              localStorage.setItem('cc_user', JSON.stringify(updated));
+              return updated;
+            });
+          }
+        } catch (compErr) {
+          console.warn('[CyberAries] Could not fetch company name in fetchClientData:', compErr.message);
+        }
+      }
+
       // 1. Get the company's assigned audit frameworks
       const frameworks = await api.getCompanyAuditFrameworks(currentUser.companyId);
       if (!frameworks || frameworks.length === 0) {
-        console.log('[CyberAries] No audits assigned to this company.');
         setAssignedAudits([]);
+        setClientAudits([]);
         setAllControls({});
+        setAllFindings({});
         return;
       }
 
-      const sortedFrameworks = frameworks.sort((a, b) => b.id - a.id);
+      const sortedFrameworks = [...frameworks].sort((a, b) => {
+        if (a.created_at && b.created_at) {
+          return new Date(b.created_at) - new Date(a.created_at);
+        }
+        return String(b.id).localeCompare(String(a.id));
+      });
       const auditNames = sortedFrameworks.map(f => f.audit_name || `${f.audit_type} Assessment`);
       setAssignedAudits(auditNames);
       setClientAudits(sortedFrameworks);
 
-      // If no currentAudit selected yet, pick the first one (which is now the newest)
-      if (!currentAudit || !auditNames.includes(currentAudit)) {
-        setCurrentAudit(auditNames[0]);
-      }
+      setCurrentAudit(prev => (prev && auditNames.includes(prev) ? prev : auditNames[0]));
 
-      // 2. For each framework, fetch its AuditControls (with nested Controls)
+      // 2. For each framework, fetch its AuditControls (with nested Controls & Evidence)
       const controlsByAudit = {};
+      const findingsByAudit = {};
       const acMap = {};
 
       for (const fw of frameworks) {
@@ -120,7 +137,6 @@ export const ClientProvider = ({ children }) => {
         try {
           const auditControls = await api.getAuditControlsByFramework(fw.id);
 
-          // Also fetch evidence linked to each audit control
           const controlsWithEvidence = await Promise.all(
             (auditControls || []).map(async (ac) => {
               const ctrl = ac.control || {};
@@ -128,9 +144,7 @@ export const ClientProvider = ({ children }) => {
               const primaryDocs = ctrl.primary_evidence || [];
               const secondaryDocs = ctrl.secondary_evidence || [];
 
-              // Fetch evidence files linked to this audit control
               let evidenceFiles = [];
-
               try {
                 const linkedEvidence = await api.getEvidenceForAuditControl(ac.id);
                 if (linkedEvidence && linkedEvidence.length > 0) {
@@ -147,83 +161,138 @@ export const ClientProvider = ({ children }) => {
                       auditorNotes: item.auditor_notes || '',
                       clientFeedback: item.client_feedback || (item.status === 'Rejected' ? (item.auditor_notes || '') : ''),
                       evidenceItemId: item.id,
-                      linkId: link.id, // the AuditControlEvidence link id
+                      linkId: link.id,
                     };
                   }).filter(Boolean);
                 }
-              } catch (e) {
-                // Evidence fetch failed — non-critical, continue without evidence data
+              } catch {
+                // Evidence fetch failed — continue without evidence data
               }
 
               return {
-                id: ac.id,                            // This IS the audit_control_id
+                id: ac.id,
+                framework_id: ac.framework_id || fw.id,
+                frameworkId: ac.framework_id || fw.id,
                 name: ctrl.control_desc || 'Untitled Control',
                 domain: ctrl.control_domain || '',
                 standard: rules.join(', ') || ctrl.control_id || '',
-                status: evidenceFiles.length > 0 ? 'In Progress' : (ac.status || 'Action Required'),
+                status: ac.status === 'Completed' ? 'Completed' : (evidenceFiles.length > 0 ? 'In Progress' : (ac.status || 'Action Required')),
+                complianceStatus: ac.compliance_status || null,
+                riskRating: ac.risk_rating || null,
+                auditorNotes: ac.auditor_notes || ac.ai_notes || '',
+                rootCauseAnalysis: ac.root_cause_analysis || '',
+                impactAnalysis: ac.impact_analysis || '',
+                recommendation: ac.recommendation || '',
+                remediationDays: ac.remediation_days || null,
+                managementResponse: ac.management_response || '',
+                evaluatedAt: ac.evaluated_at || null,
                 description: ctrl.control_desc || '',
+                primaryEvidence: primaryDocs,
+                secondaryEvidence: secondaryDocs,
+                primary_evidence: primaryDocs,
+                secondary_evidence: secondaryDocs,
                 requiredEvidence: [...primaryDocs, ...secondaryDocs].join(', ') || 'Evidence documents required',
                 evidenceFiles,
                 frameworkCategory: ctrl.audit_category || '',
                 frameworkSubcategory: ctrl.audit_subcategory || '',
+                createdAt: ctrl.created_at || ac.created_at || null,
+                controlCode: ctrl.control_id || ac.control_id || '',
               };
             })
           );
 
-          controlsByAudit[auditName] = controlsWithEvidence;
-
-          // Build a lookup: controlId (frontend) -> real audit_control_id (backend)
-          acMap[auditName] = {};
-          controlsWithEvidence.forEach(c => {
-            acMap[auditName][c.id] = c.id; // they're the same — the ac.id
+          controlsWithEvidence.sort((a, b) => {
+            const timeA = new Date(a.createdAt || 0).getTime();
+            const timeB = new Date(b.createdAt || 0).getTime();
+            if (timeA !== timeB) return timeA - timeB;
+            const codeA = String(a.controlCode || a.standard || a.id);
+            const codeB = String(b.controlCode || b.standard || b.id);
+            return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
           });
 
+          controlsByAudit[auditName] = controlsWithEvidence;
+
+          // Build live findings from rejected evidence and non-compliant/partially compliant evaluations
+          const derivedFindings = [];
+          controlsWithEvidence.forEach(c => {
+            const rejectedFiles = (c.evidenceFiles || []).filter(f => f.status === 'Rejected');
+            rejectedFiles.forEach(rf => {
+              derivedFindings.push({
+                id: `${c.id}-${rf.evidenceItemId}`,
+                controlId: c.id,
+                controlName: c.standard || c.name,
+                type: 'Evidence Revision Requested',
+                severity: c.riskRating || 'High',
+                status: 'Pending Response',
+                description: rf.clientFeedback || rf.auditorNotes || `Uploaded evidence "${rf.name}" requires revision.`,
+                fileName: rf.name,
+                date: rf.date,
+              });
+            });
+
+            if (c.complianceStatus === 'Non-Compliant' || c.complianceStatus === 'Partially Compliant') {
+              derivedFindings.push({
+                id: c.id,
+                controlId: c.id,
+                controlName: c.standard || c.name,
+                type: `${c.complianceStatus} Observation`,
+                severity: c.riskRating || 'Medium',
+                status: c.status === 'Completed' ? 'Resolved' : 'Open',
+                description: c.auditorNotes || c.recommendation || c.rootCauseAnalysis || 'Auditor compliance observation recorded.',
+                recommendation: c.recommendation,
+                remediationDays: c.remediationDays,
+                date: c.evaluatedAt ? new Date(c.evaluatedAt).toISOString().split('T')[0] : '',
+              });
+            }
+          });
+          findingsByAudit[auditName] = derivedFindings;
+
+          acMap[auditName] = {};
+          controlsWithEvidence.forEach(c => {
+            acMap[auditName][c.id] = c.id;
+          });
         } catch (err) {
           console.warn(`[CyberAries] Failed to fetch controls for ${auditName}:`, err.message);
           controlsByAudit[auditName] = [];
+          findingsByAudit[auditName] = [];
         }
       }
 
       setAllControls(controlsByAudit);
+      setAllFindings(findingsByAudit);
       setAuditControlMap(acMap);
-      console.log(`[CyberAries] Client data loaded: ${frameworks.length} audits, ${Object.values(controlsByAudit).flat().length} controls.`);
-
     } catch (err) {
       console.error('[CyberAries] Failed to fetch client data:', err.message);
     }
-  }, [currentUser?.companyId]);
+  }, [currentUser?.companyId, currentUser?.companyName]);
 
-  // Fetch data on login / mount (only when not using mock)
   useEffect(() => {
-    if (!USE_MOCK && currentUser?.companyId) {
+    if (currentUser?.companyId) {
       fetchClientData();
     }
   }, [currentUser?.companyId, fetchClientData]);
 
-  // Sync state to local storage
   useEffect(() => {
     localStorage.setItem('cc_current_audit', currentAudit);
   }, [currentAudit]);
 
   useEffect(() => {
-    localStorage.setItem('cc_all_controls', JSON.stringify(allControls));
-  }, [allControls]);
-
-  useEffect(() => {
-    localStorage.setItem('cc_all_findings', JSON.stringify(allFindings));
-  }, [allFindings]);
-
-  useEffect(() => {
-    localStorage.setItem('cc_activities', JSON.stringify(activities));
-  }, [activities]);
-
-  useEffect(() => {
     localStorage.setItem('cc_settings', JSON.stringify(settings));
   }, [settings]);
 
-  // Derived Active Data based on selected audit
   const controls = allControls[currentAudit] || [];
   const findings = allFindings[currentAudit] || [];
+
+  const addActivityLog = (userLabel, type, message) => {
+    const newLog = {
+      id: `ACT-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      user: userLabel,
+      type,
+      message,
+      timestamp: new Date().toISOString(),
+    };
+    setActivities(prev => [newLog, ...prev]);
+  };
 
   const switchAudit = (auditName) => {
     if (allControls[auditName]) {
@@ -236,7 +305,25 @@ export const ClientProvider = ({ children }) => {
   const login = async (email, password) => {
     try {
       const response = await api.login(email, password);
-      
+      const role = (response.user?.role || '').toLowerCase();
+      if (role !== 'client') {
+        return { success: false, error: 'Access denied. Client portal account required.' };
+      }
+
+      let companyName = '';
+      let companyIndustry = null;
+      let registrationNo = null;
+      if (response.user.company_id) {
+        try {
+          const comp = await api.getCompanyById(response.user.company_id);
+          companyName = comp?.company_name || '';
+          companyIndustry = comp?.industry || null;
+          registrationNo = comp?.registration_no || null;
+        } catch (compErr) {
+          console.warn('[CyberAries] Could not fetch company name on login:', compErr.message);
+        }
+      }
+
       const userData = {
         id: response.user.id,
         fullName: response.user.name,
@@ -244,9 +331,12 @@ export const ClientProvider = ({ children }) => {
         username: response.user.username,
         role: response.user.role,
         companyId: response.user.company_id,
+        companyName,
+        industry: companyIndustry,
+        registrationNo,
         token: response.access_token,
         avatarInitials: response.user.name
-          ? response.user.name.split(' ').map(n => n[0]).join('').toUpperCase()
+          ? response.user.name.split(' ').filter(Boolean).slice(0, 2).map(n => n[0]).join('').toUpperCase()
           : 'CL',
       };
 
@@ -254,7 +344,7 @@ export const ClientProvider = ({ children }) => {
       localStorage.setItem('cc_user', JSON.stringify(userData));
       localStorage.setItem('cc_token', response.access_token);
       addActivityLog(userData.fullName, 'System', 'Client logged in successfully.');
-      
+
       return { success: true };
     } catch (err) {
       console.error('[CyberAries] Client login failed:', err.response?.data?.detail || err.message);
@@ -263,44 +353,24 @@ export const ClientProvider = ({ children }) => {
   };
 
   const logout = () => {
-    if (currentUser) {
-      addActivityLog(currentUser.fullName, 'System', 'Client logged out.');
-    }
-    setCurrentUser(null);
     localStorage.removeItem('cc_user');
     localStorage.removeItem('cc_token');
-  };
-
-  // Activity Log helper
-  const addActivityLog = (user, type, message) => {
-    const newLog = {
-      id: `ACT-${Date.now()}`,
-      user,
-      type,
-      message,
-      timestamp: new Date().toISOString(),
-    };
-    setActivities(prev => [newLog, ...prev]);
+    setCurrentUser(null);
+    resetWorkspaceState();
   };
 
   // Evidence Management
   const uploadEvidence = async (controlId, file, onProgress) => {
     if (!currentUser?.companyId || !currentUser?.id) {
-      console.error('[CyberAries] Cannot upload evidence: missing companyId or user id.');
       return { success: false, error: 'You must be logged in with a company account to upload evidence.' };
     }
-
-    // Resolve the real audit_control_id for the backend.
-    // In real mode the controlId IS the audit_control_id already.
-    // In mock mode we pass null (same as before).
-    const auditControlId = USE_MOCK ? null : controlId;
 
     try {
       const result = await uploadEvidenceFile({
         file,
         companyId: currentUser.companyId,
         uploadedBy: currentUser.id,
-        auditControlId,
+        auditControlId: controlId,
         onProgress,
       });
 
@@ -313,10 +383,10 @@ export const ClientProvider = ({ children }) => {
           if (c.id === controlId) {
             return {
               ...c,
-              evidenceFile: fileName, // keep for backward compatibility
+              evidenceFile: fileName,
               evidenceSize: fileSize,
               evidenceDate: new Date().toISOString().split('T')[0],
-              status: 'In Progress',
+              status: c.status === 'Completed' ? 'Completed' : 'In Progress',
               evidenceItemId: result.evidence.id,
               evidenceFiles: [
                 ...(c.evidenceFiles || []),
@@ -337,32 +407,7 @@ export const ClientProvider = ({ children }) => {
         return { ...prev, [currentAudit]: updatedList };
       });
 
-      addActivityLog(currentUser?.fullName || 'Client', 'Document', `Uploaded evidence file: "${fileName}" for ${controlId} under ${currentAudit}.`);
-
-      // Auto-resolve any pending findings for this control
-      setAllFindings(prev => {
-        const currentList = prev[currentAudit] || [];
-        const updatedList = currentList.map(f => {
-          if (f.id === controlId && f.status === 'Pending Response') {
-            return {
-              ...f,
-              status: 'Resolved',
-              comments: [
-                ...f.comments,
-                {
-                  sender: 'Client',
-                  name: currentUser?.fullName || 'Sarah Connor',
-                  message: `I have uploaded the requested evidence file: "${fileName}"`,
-                  timestamp: new Date().toISOString(),
-                  attachment: fileName
-                }
-              ]
-            };
-          }
-          return f;
-        });
-        return { ...prev, [currentAudit]: updatedList };
-      });
+      addActivityLog(currentUser?.fullName || 'Client', 'Document', `Uploaded evidence file: "${fileName}" under ${currentAudit}.`);
 
       return { success: true, evidenceItemId: result.evidence.id };
     } catch (err) {
@@ -373,23 +418,13 @@ export const ClientProvider = ({ children }) => {
 
   const deleteEvidence = async (controlId, evidenceItemId) => {
     let fileName = '';
-
-    setAllControls(prev => {
-      const currentList = prev[currentAudit] || [];
-      const found = currentList.find(c => c.id === controlId);
-      if (found && found.evidenceFiles) {
-        const file = found.evidenceFiles.find(f => f.evidenceItemId === evidenceItemId);
-        if (file) fileName = file.name;
-      }
-      return prev;
-    });
+    const currentListSnapshot = allControls[currentAudit] || [];
+    const foundControl = currentListSnapshot.find(c => c.id === controlId);
+    const foundFile = foundControl?.evidenceFiles?.find(f => f.evidenceItemId === evidenceItemId);
+    if (foundFile) fileName = foundFile.name;
 
     if (evidenceItemId) {
-      try {
-        await apiDeleteEvidenceItem(evidenceItemId);
-      } catch (err) {
-        console.error('[CyberAries] Failed to delete evidence from backend:', err.response?.data?.detail || err.message);
-      }
+      await apiDeleteEvidenceItem(evidenceItemId);
     }
 
     setAllControls(prev => {
@@ -400,7 +435,7 @@ export const ClientProvider = ({ children }) => {
           return {
             ...c,
             evidenceFiles: newFiles,
-            status: newFiles.length > 0 ? 'In Progress' : 'Action Required',
+            status: c.status === 'Completed' ? 'Completed' : (newFiles.length > 0 ? 'In Progress' : 'Action Required'),
           };
         }
         return c;
@@ -412,63 +447,27 @@ export const ClientProvider = ({ children }) => {
     });
 
     if (fileName) {
-      addActivityLog(currentUser?.fullName || 'Client', 'Document', `Removed evidence file: "${fileName}" from ${controlId} under ${currentAudit}.`);
+      addActivityLog(currentUser?.fullName || 'Client', 'Document', `Removed evidence file: "${fileName}" under ${currentAudit}.`);
     }
   };
 
-  // Findings Comments
-  const addReplyToFinding = (findingId, message, attachment) => {
-    setAllFindings(prev => {
-      const currentList = prev[currentAudit] || [];
-      const updatedList = currentList.map(f => {
-        if (f.id === findingId) {
-          const updatedComments = [
-            ...f.comments,
-            {
-              sender: 'Client',
-              name: currentUser?.fullName || 'Sarah Connor',
-              message,
-              timestamp: new Date().toISOString(),
-              attachment
-            }
-          ];
-          return {
-            ...f,
-            status: 'Resolved',
-            comments: updatedComments
-          };
-        }
-        return f;
-      });
-      return {
-        ...prev,
-        [currentAudit]: updatedList
-      };
-    });
-
-    if (attachment) {
-      addActivityLog(currentUser?.fullName || 'Client', 'Audit', `Attached "${attachment}" to reply for ${findingId} under ${currentAudit}.`);
-    } else {
-      addActivityLog(currentUser?.fullName || 'Client', 'Audit', `Submitted clarification reply for ${findingId} under ${currentAudit}.`);
-    }
-  };
-
-  // Profile Form Updates
   const updateProfile = (profileData) => {
     setCurrentUser(prev => {
+      if (!prev) return prev;
       const updated = {
         ...prev,
         ...profileData,
-        avatarInitials: profileData.fullName ? profileData.fullName.split(' ').map(n => n[0]).join('').toUpperCase() : 'SC'
+        avatarInitials: profileData.fullName
+          ? profileData.fullName.split(' ').filter(Boolean).slice(0, 2).map(n => n[0]).join('').toUpperCase()
+          : prev.avatarInitials
       };
       localStorage.setItem('cc_user', JSON.stringify(updated));
       return updated;
     });
 
-    addActivityLog(profileData.fullName || currentUser?.fullName || 'Client', 'System', 'Account profile contact details updated.');
+    addActivityLog(profileData.fullName || currentUser?.fullName || 'Client', 'System', 'Account profile details updated.');
   };
 
-  // Portal Settings Form Toggles
   const updatePreferences = (preferencesData) => {
     setSettings(prev => ({
       ...prev,
@@ -486,6 +485,7 @@ export const ClientProvider = ({ children }) => {
       controls,
       findings,
       allControls,
+      auditControlMap,
       activities,
       settings,
       login,
@@ -493,7 +493,6 @@ export const ClientProvider = ({ children }) => {
       switchAudit,
       uploadEvidence,
       deleteEvidence,
-      addReplyToFinding,
       updateProfile,
       updatePreferences,
       fetchClientData,

@@ -7,13 +7,7 @@ import {
   X,
   CheckCircle2
 } from 'lucide-react';
-import { 
-  formatDateDDMMYYYY, 
-  CONTROL_DOMAINS, 
-  FRAMEWORK_TYPES, 
-  FRAMEWORK_CATEGORIES,
-  initialFrameworkRules
-} from '../data/frameworkRulesData';
+import { formatDateDDMMYYYY } from '../data/frameworkRulesData';
 import { useClient } from '../context/ClientContext';
 import * as api from '../services/api';
 
@@ -357,7 +351,24 @@ export default function FrameworkManagement({ isReadOnly = true }) {
           <p className="page-subtitle">Framework management, regulatory control rules, and compliance documentation registry.</p>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
-          <button className="btn btn-secondary" onClick={() => alert('Exporting framework rules database...')}>
+          <button
+            className="btn btn-secondary"
+            disabled={loading || rulebook.length === 0}
+            onClick={() => {
+              const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+              const hdr = ['Framework Rules', 'Control Domain', 'Framework Type', 'Category', 'Subcategory', 'Description'];
+              const lines = rulebook.map(r => [esc(r.frameworkRules), esc(r.controlDomain), esc(r.frameworkType), esc(r.frameworkCategory), esc(r.frameworkSubcategory), esc(r.description)].join(','));
+              const blob = new Blob([[hdr.join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
+              const url = window.URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.setAttribute('download', 'CyberAries_Framework_Controls.csv');
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              window.URL.revokeObjectURL(url);
+            }}
+          >
             Export Database
           </button>
         </div>

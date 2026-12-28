@@ -1,9 +1,65 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useClient } from '../context/ClientContext';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Upload, FileText, Download, Trash2, Eye, AlertTriangle, ShieldCheck, FileCheck, Loader, Clock } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Upload,
+  FileText,
+  Download,
+  Trash2,
+  Eye,
+  AlertTriangle,
+  AlertCircle,
+  CheckCircle2,
+  Info,
+  ShieldCheck,
+  FileCheck,
+  Loader,
+  Clock,
+  X
+} from 'lucide-react';
 import { getEvidenceDownloadUrl } from '../services/api';
 import Modal from '../components/Modal';
+import './ControlDetails.css';
+
+// Helper to derive primary (mandatory) and secondary (supporting/optional) deliverables
+const deriveDeliverables = (control) => {
+  const rawPrimary = control.primaryEvidence || control.primary_evidence || [];
+  const rawSecondary = control.secondaryEvidence || control.secondary_evidence || [];
+
+  let primary = Array.isArray(rawPrimary) ? rawPrimary.filter(Boolean) : (rawPrimary ? [rawPrimary] : []);
+  let secondary = Array.isArray(rawSecondary) ? rawSecondary.filter(Boolean) : (rawSecondary ? [rawSecondary] : []);
+
+  // Fallback domain-based deliverables if primary is empty
+  if (primary.length === 0 && secondary.length === 0) {
+    const domain = (control.domain || control.control_domain || '').toLowerCase();
+    const desc = (control.description || control.control_desc || '').toLowerCase();
+
+    if (domain.includes('gv') || domain.includes('govern')) {
+      primary = ['Approved Enterprise Cybersecurity Policy Standard', 'Governance Risk Framework Charter'];
+      secondary = ['Annual Board / CISO Review Minutes'];
+    } else if (desc.includes('mfa') || desc.includes('password') || desc.includes('access') || domain.includes('pr')) {
+      primary = ['Access Control Standard Operating Procedure', 'Active Directory MFA & RBAC Configuration Export'];
+      secondary = ['Privileged Account Exception Registry'];
+    } else if (desc.includes('log') || desc.includes('siem') || domain.includes('de')) {
+      primary = ['Centralized SIEM Log Ingestion Architecture', 'Audit Trail Immutability Verification Report'];
+      secondary = ['180-Day Log Retention Configuration Export'];
+    } else if (domain.includes('rs') || desc.includes('incident')) {
+      primary = ['Cyber Incident Response Management Plan', 'SEBI Notification Workflow Standard'];
+      secondary = ['Quarterly Incident Drill Workpapers'];
+    } else if (domain.includes('rc') || desc.includes('backup') || desc.includes('dr')) {
+      primary = ['Disaster Recovery & Business Continuity Plan', 'Automated Backup Restoration Log'];
+      secondary = ['Annual DR Drill Sign-off Certificate'];
+    } else {
+      primary = ['Approved Policy & Procedure Standard', 'System Security Baseline Configuration Artifact'];
+      secondary = ['Technical Implementation Audit Workpapers'];
+    }
+  }
+
+  return { primary, secondary };
+};
 
 export default function ControlDetails() {
   const { currentUser, controls, uploadEvidence, deleteEvidence, currentAudit, fetchClientData } = useClient();
@@ -13,12 +69,26 @@ export default function ControlDetails() {
 
   // Parse control query ID
   const query = new URLSearchParams(location.search);
-  const controlId = query.get('id') || 'CTRL-AC-02';
+  const controlId = query.get('id') || (controls[0]?.id || '');
 
-  const control = controls.find(c => c.id === controlId);
+  const control = controls.find(c => String(c.id) === String(controlId)) || controls[0];
 
-  // Parse required deliverables from comma-separated list
-  const requirements = control ? control.requiredEvidence.split(',').map(s => s.trim()) : [];
+  // Derive separated primary and secondary deliverables
+  const { primary, secondary } = control ? deriveDeliverables(control) : { primary: [], secondary: [] };
+  const allDeliverables = [...primary, ...secondary];
+
+  // ─── Stepper navigation across controls ─────────────────────────────
+  const currentIndex = control ? controls.findIndex(c => String(c.id) === String(control.id)) : -1;
+  const prevControl = currentIndex > 0 ? controls[currentIndex - 1] : null;
+  const nextControl = currentIndex >= 0 && currentIndex < controls.length - 1 ? controls[currentIndex + 1] : null;
+  const completedControlsCount = controls.filter(c => c.status === 'Completed').length;
+  const pendingControlsCount = controls.length - completedControlsCount;
+
+  const handleNavigateControl = (targetControl) => {
+    if (!targetControl) return;
+    navigate(`/control-details?id=${encodeURIComponent(targetControl.id)}`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   // ─── Uploaded files state ───────────────────────────────────────
   const buildFilesFromControl = () => {
@@ -32,7 +102,7 @@ export default function ControlDetails() {
       status: file.status || 'Pending Review',
       auditorNotes: file.auditorNotes || file.auditor_notes || '',
       clientFeedback: file.clientFeedback || file.client_feedback || (file.status === 'Rejected' ? (file.auditorNotes || file.auditor_notes || '') : ''),
-      requirement: requirements[idx] || 'Deliverable',
+      requirement: file.requirement || allDeliverables[idx] || (idx < primary.length ? primary[idx] : 'Supporting Deliverable'),
       evidenceItemId: file.evidenceItemId,
     }));
   };
@@ -47,12 +117,15 @@ export default function ControlDetails() {
     }
   }, [fetchClientData]);
 
-  // Sync from control whenever it changes (e.g. after a fresh fetch)
+  // Sync from control whenever it changes (e.g. after a fresh fetch or navigation)
   useEffect(() => {
     if (control) {
       setUploadedFiles(buildFilesFromControl());
+      setActiveReqForUpload(null);
+      setErrorMsg('');
+      setSuccessNotification(false);
     }
-  }, [control?.evidenceFiles]);
+  }, [control?.id, control?.evidenceFiles]);
 
   // States for upload workflow
   const [dragActive, setDragActive] = useState(false);
@@ -73,17 +146,28 @@ export default function ControlDetails() {
 
   // If control doesn't exist, redirect back
   useEffect(() => {
-    if (!control) {
+    if (!control && controls.length > 0) {
       navigate('/my-audits');
     }
-  }, [control, navigate]);
+  }, [control, controls.length, navigate]);
 
   if (!control) return null;
 
-  // Determine missing required deliverables
-  const missingRequirements = requirements.filter(req =>
-    !uploadedFiles.some(file => file.requirement === req)
-  );
+  // ─── Deliverables Mapping Logic ─────────────────────────────────
+  const getMatchingFileForDeliverable = (delivName, index, isPrimary) => {
+    // 1. Direct match on requirement property
+    const directMatch = uploadedFiles.find(f => f.requirement === delivName);
+    if (directMatch) return directMatch;
+
+    // 2. Fallback index matching if uploaded generically
+    if (isPrimary && index < uploadedFiles.length) {
+      return uploadedFiles[index];
+    }
+    return null;
+  };
+
+  const missingPrimaryCount = primary.filter((doc, idx) => !getMatchingFileForDeliverable(doc, idx, true)).length;
+  const isAllPrimaryUploaded = missingPrimaryCount === 0;
 
   // File size formatter
   const formatBytes = (bytes, decimals = 2) => {
@@ -127,10 +211,10 @@ export default function ControlDetails() {
     setErrorMsg('');
     setSuccessNotification(false);
 
-    // Limit to 100MB (100 * 1024 * 1024 bytes)
-    const limit = 100 * 1024 * 1024;
+    // Limit to 2MB (2 * 1024 * 1024 bytes) — also enforced by backend & S3 POST policy
+    const limit = 2 * 1024 * 1024;
     if (file.size > limit) {
-      setErrorMsg('File limit exceeded! The evidence file must not exceed 100 MB in size.');
+      setErrorMsg('File limit exceeded! The evidence file must not exceed 2 MB in size.');
       return;
     }
 
@@ -158,7 +242,11 @@ export default function ControlDetails() {
       return;
     }
 
-    const reqToAssign = activeReqForUpload || missingRequirements[0] || 'Additional Evidence';
+    // Determine target requirement: active selection > first missing primary > first secondary > generic
+    const targetDeliverable = activeReqForUpload ||
+      primary.find((doc, idx) => !getMatchingFileForDeliverable(doc, idx, true)) ||
+      secondary.find((doc, idx) => !getMatchingFileForDeliverable(doc, idx, false)) ||
+      'Mandatory Evidence';
 
     const newFile = {
       name: file.name,
@@ -168,13 +256,17 @@ export default function ControlDetails() {
       uploadedBy: currentUser?.fullName || 'Client',
       status: 'Pending Review',
       auditorNotes: '',
-      requirement: reqToAssign,
+      requirement: targetDeliverable,
       evidenceItemId: result.evidenceItemId,
     };
 
     if (fileToReplace) {
       if (fileToReplace.evidenceItemId) {
-        deleteEvidence(control.id, fileToReplace.evidenceItemId);
+        try {
+          await deleteEvidence(control.id, fileToReplace.evidenceItemId);
+        } catch (delErr) {
+          console.error('[CyberAries] Failed to delete replaced file:', delErr);
+        }
       }
       setUploadedFiles(prevFiles => prevFiles.map(f => {
         if (f.evidenceItemId === fileToReplace.evidenceItemId || f.name === fileToReplace.name) {
@@ -192,11 +284,13 @@ export default function ControlDetails() {
   };
 
   const triggerFileSelect = () => {
-    fileInputRef.current.click();
+    if (fileInputRef.current) {
+      fileInputRef.current.click();
+    }
   };
 
-  const handleUploadNowClick = (requirementName) => {
-    setActiveReqForUpload(requirementName);
+  const handleUploadForDeliverable = (delivName) => {
+    setActiveReqForUpload(delivName);
     setFileToReplace(null);
     triggerFileSelect();
   };
@@ -207,14 +301,19 @@ export default function ControlDetails() {
     triggerFileSelect();
   };
 
-  const handleDeleteFile = (fileItem) => {
-    const updated = uploadedFiles.filter(f => f.evidenceItemId !== fileItem.evidenceItemId);
-    setUploadedFiles(updated);
-    setSuccessNotification(false);
-    deleteEvidence(control.id, fileItem.evidenceItemId);
+  const handleDeleteFile = async (fileItem) => {
+    setErrorMsg('');
+    try {
+      await deleteEvidence(control.id, fileItem.evidenceItemId);
+      const updated = uploadedFiles.filter(f => f.evidenceItemId !== fileItem.evidenceItemId);
+      setUploadedFiles(updated);
+      setSuccessNotification(false);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || 'Failed to delete evidence file.');
+    }
   };
 
-  // ─── Preview: fetch a real presigned URL from MinIO ─────────────
+  // ─── Preview: fetch real presigned URL from MinIO ───────────────
   const handlePreviewFile = async (fileItem) => {
     setPreviewFile(fileItem);
     setPreviewOpen(true);
@@ -232,7 +331,7 @@ export default function ControlDetails() {
     setPreviewLoading(false);
   };
 
-  // ─── Download: fetch a presigned URL and trigger browser download ─
+  // ─── Download presigned URL ─────────────────────────────────────
   const handleDownloadFile = async (fileItem) => {
     if (!fileItem.evidenceItemId) {
       alert('No backend reference for this file. Download unavailable.');
@@ -241,7 +340,6 @@ export default function ControlDetails() {
 
     try {
       const result = await getEvidenceDownloadUrl(fileItem.evidenceItemId);
-      // Open the presigned URL in a new tab — the browser will download it
       window.open(result.download_url, '_blank');
     } catch (err) {
       console.error('[CyberAries] Download failed:', err.message);
@@ -283,7 +381,6 @@ export default function ControlDetails() {
     }
   };
 
-  // Determine if a file type can be rendered inline in the preview modal
   const isPreviewable = (mimeOrExt) => {
     if (!mimeOrExt) return false;
     const lower = mimeOrExt.toLowerCase();
@@ -292,54 +389,233 @@ export default function ControlDetails() {
 
   return (
     <div className="page-container">
-      {/* Page Header */}
-      <div className="page-header" style={{ marginBottom: '20px' }}>
-        <div className="page-title-section">
-          <Link to="/my-audits" state={{ viewMode: 'controls' }} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '13.5px', marginBottom: '8px', fontWeight: '500' }}>
-            <ArrowLeft size={14} /> Back to {currentAudit} Requirements List
+      {/* ─── Top Navigation Bar with Breadcrumb and Control Stepper ─── */}
+      <div className="cd-nav-bar">
+        <div className="cd-breadcrumb">
+          <Link to="/my-audits" state={{ viewMode: 'controls' }} className="cd-breadcrumb-link">
+            <ArrowLeft size={14} /> Back to Requirements List
           </Link>
-          <h1 className="page-title">{control.id} - Details & Evidence</h1>
+          <span className="cd-breadcrumb-separator">/</span>
+          <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>Controls</span>
+          <span className="cd-breadcrumb-separator">/</span>
+          <span className="cd-breadcrumb-current">{control.standard || control.id}</span>
+        </div>
+
+        {/* Stepper Navigation */}
+        <div className="cd-stepper-nav">
+          <button
+            type="button"
+            className="btn btn-secondary cd-stepper-btn"
+            onClick={() => handleNavigateControl(prevControl)}
+            disabled={!prevControl}
+            title={prevControl ? `Previous: ${prevControl.standard || prevControl.id}` : 'First control'}
+          >
+            <ChevronLeft size={16} /> Prev Control
+          </button>
+
+          <div className="cd-stepper-info-pill">
+            <strong>Control {currentIndex >= 0 ? currentIndex + 1 : 1} of {controls.length}</strong>
+            <span className="cd-stepper-divider">•</span>
+            <span style={{ color: '#137333', fontWeight: 600 }}>{completedControlsCount} Completed</span>
+            <span className="cd-stepper-divider">•</span>
+            <span style={{ color: '#B06000', fontWeight: 600 }}>{pendingControlsCount} In Progress</span>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-secondary cd-stepper-btn"
+            onClick={() => handleNavigateControl(nextControl)}
+            disabled={!nextControl}
+            title={nextControl ? `Next: ${nextControl.standard || nextControl.id}` : 'Last control'}
+          >
+            Next Control <ChevronRight size={16} />
+          </button>
         </div>
       </div>
 
-      {/* Control Detail card */}
-      <div className="dashboard-section-card" style={{ padding: '24px', marginBottom: '28px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', flexWrap: 'wrap', gap: '16px' }}>
+      {/* ─── Control Header Card ───────────────────────────────────── */}
+      <div className="cd-control-card">
+        <div className="cd-control-header">
           <div>
-            <h2 style={{ fontSize: '18px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '4px' }}>{control.name}</h2>
-            <span style={{ fontSize: '12.5px', color: 'var(--text-muted)', display: 'block', fontFamily: 'monospace' }}>
-              Standard Ref: {control.standard} | Domain: {control.domain}
-            </span>
+            <h1 className="cd-control-title">{control.name}</h1>
+            <div className="cd-control-meta">
+              <span>Standard: <strong>{control.standard || control.id}</strong></span>
+              <span>•</span>
+              <span>Domain: <strong>{control.domain || '-'}</strong></span>
+              {control.frameworkCategory && (
+                <>
+                  <span>•</span>
+                  <span>Category: <strong>{control.frameworkCategory}</strong></span>
+                </>
+              )}
+            </div>
           </div>
-          <span className={getStatusBadgeClass(control.status)} style={{ fontSize: '13px', padding: '4px 12px' }}>
+          <span className={getStatusBadgeClass(control.status)} style={{ fontSize: '13px', padding: '5px 14px' }}>
             {control.status}
           </span>
         </div>
 
-        <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: '1.6', marginTop: '16px', borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
-          <strong>Description:</strong> {control.description}
+        <p className="cd-desc-text">
+          <strong style={{ color: 'var(--text-primary)' }}>Control Objective:</strong> {control.description}
         </p>
       </div>
 
-      {/* Evidence Required Specifications */}
-      <div className="dashboard-section-card" style={{ padding: '24px', marginBottom: '28px' }}>
-        <h3 className="section-title" style={{ fontSize: '14.5px', marginBottom: '12px' }}>Required Auditing Deliverables</h3>
-        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.5', marginBottom: '16px' }}>
-          Submit screenshots or documentation confirming the implementation of this requirement. The compliance inspector expects:
-        </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {requirements.map((req, idx) => (
-            <div key={idx} style={{ display: 'flex', gap: '8px', fontSize: '13px', color: 'var(--text-primary)' }}>
-              <span style={{ color: 'var(--primary)', fontWeight: '700' }}>•</span>
-              <span>{req}</span>
-            </div>
-          ))}
+      {/* ─── Deliverables Section: Clear Primary vs Secondary Distinction ─── */}
+      <div className="cd-deliverables-card">
+        <div className="cd-deliverables-header-row">
+          <h2 className="cd-deliverables-title">
+            <FileText size={18} color="var(--primary)" /> Evidence Deliverables & Requirement Specifications
+          </h2>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+            {uploadedFiles.length} File(s) Uploaded
+          </span>
         </div>
+
+        {/* Compliance Readiness Banner */}
+        {isAllPrimaryUploaded ? (
+          <div className="cd-readiness-banner complete">
+            <CheckCircle2 size={18} color="#16A34A" style={{ flexShrink: 0 }} />
+            <div>
+              <strong>All Mandatory Primary Deliverables Uploaded:</strong> Core regulatory documentation has been satisfied for this control. You may optionally submit secondary corroborating evidence below to strengthen your audit posture.
+            </div>
+          </div>
+        ) : (
+          <div className="cd-readiness-banner pending">
+            <AlertCircle size={18} color="#DC2626" style={{ flexShrink: 0 }} />
+            <div>
+              <strong>Action Required ({missingPrimaryCount} Mandatory Deliverable{missingPrimaryCount > 1 ? 's' : ''} Pending):</strong> Regulatory frameworks require mandatory primary artifacts to be submitted for compliance evaluation. Please upload the required documents marked below.
+            </div>
+          </div>
+        )}
+
+        {/* 1. PRIMARY EVIDENCE (MANDATORY) */}
+        <div className="cd-tier-block">
+          <div className="cd-tier-header">
+            <div className="cd-tier-badge-group">
+              <span className="cd-badge-primary">PRIMARY DELIVERABLES</span>
+              <span className="cd-badge-mandatory">MANDATORY FOR COMPLIANCE</span>
+            </div>
+            <span style={{ fontSize: '11.5px', fontWeight: 600, color: isAllPrimaryUploaded ? '#16A34A' : '#DC2626' }}>
+              {primary.length - missingPrimaryCount} of {primary.length} Mandatory Uploaded
+            </span>
+          </div>
+          <p className="cd-tier-desc">
+            Mandatory regulatory artifacts required to substantiate compliance. Compliance evaluation requires these documents.
+          </p>
+
+          <div className="cd-deliverable-cards-list">
+            {primary.map((doc, idx) => {
+              const matchedFile = getMatchingFileForDeliverable(doc, idx, true);
+              const isProvided = !!matchedFile;
+
+              return (
+                <div
+                  key={`primary-${idx}`}
+                  className={`cd-deliverable-card ${isProvided ? 'uploaded' : 'missing-mandatory'}`}
+                >
+                  <div className="cd-deliverable-info">
+                    <div className={`cd-deliverable-icon-box ${isProvided ? 'green' : 'red'}`}>
+                      {isProvided ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="cd-deliverable-name" title={doc}>{doc}</div>
+                      <div className="cd-deliverable-status-tag">
+                        {isProvided ? (
+                          <span style={{ color: '#16A34A', fontWeight: 600 }}>
+                            ✓ Uploaded: {matchedFile.name} ({matchedFile.size}) • {matchedFile.status}
+                          </span>
+                        ) : (
+                          <span style={{ color: '#DC2626', fontWeight: 600 }}>
+                            ⚠ Mandatory Deliverable Missing
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <button
+                      type="button"
+                      className={`btn ${isProvided ? 'btn-secondary' : 'btn-primary'}`}
+                      style={{ fontSize: '12px', padding: '6px 12px', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '6px' }}
+                      onClick={() => handleUploadForDeliverable(doc)}
+                    >
+                      <Upload size={13} /> {isProvided ? 'Replace File' : 'Upload Document'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 2. SECONDARY EVIDENCE (SUPPORTING / OPTIONAL) */}
+        {secondary.length > 0 && (
+          <div className="cd-tier-block" style={{ marginTop: '20px', paddingTop: '20px', borderTop: '1px solid var(--border-color)' }}>
+            <div className="cd-tier-header">
+              <div className="cd-tier-badge-group">
+                <span className="cd-badge-secondary">SECONDARY DELIVERABLES</span>
+                <span className="cd-badge-optional">SUPPORTING / OPTIONAL</span>
+              </div>
+              <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                {secondary.filter((doc, idx) => !!getMatchingFileForDeliverable(doc, idx, false)).length} of {secondary.length} Provided
+              </span>
+            </div>
+            <p className="cd-tier-desc">
+              Supplementary documentation, registers, or periodic logs that corroborate primary enforcement. Optional if mandatory primary evidence is complete.
+            </p>
+
+            <div className="cd-deliverable-cards-list">
+              {secondary.map((doc, idx) => {
+                const matchedFile = getMatchingFileForDeliverable(doc, idx, false);
+                const isProvided = !!matchedFile;
+
+                return (
+                  <div
+                    key={`secondary-${idx}`}
+                    className={`cd-deliverable-card ${isProvided ? 'uploaded' : 'missing-secondary'}`}
+                  >
+                    <div className="cd-deliverable-info">
+                      <div className={`cd-deliverable-icon-box ${isProvided ? 'green' : 'slate'}`}>
+                        {isProvided ? <CheckCircle2 size={16} /> : <Info size={16} />}
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div className="cd-deliverable-name" title={doc}>{doc}</div>
+                        <div className="cd-deliverable-status-tag">
+                          {isProvided ? (
+                            <span style={{ color: '#16A34A', fontWeight: 600 }}>
+                              ✓ Uploaded: {matchedFile.name} ({matchedFile.size}) • {matchedFile.status}
+                            </span>
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)' }}>
+                              Optional Supporting Artifact (Not mandatory)
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ fontSize: '12px', padding: '6px 12px', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '6px' }}
+                        onClick={() => handleUploadForDeliverable(doc)}
+                      >
+                        <Upload size={13} /> {isProvided ? 'Replace File' : 'Upload Supporting File'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Evidence Upload Section */}
+      {/* ─── Evidence Upload & Vetting Section ────────────────────── */}
       <div className="dashboard-section-card" style={{ padding: '24px' }}>
-        <h3 className="section-title" style={{ fontSize: '14.5px', marginBottom: '16px' }}>Evidence Upload & Vetting</h3>
+        <h3 className="section-title" style={{ fontSize: '15px', marginBottom: '16px' }}>Evidence Upload & Vetting</h3>
 
         {errorMsg && (
           <div className="error-message" style={{ marginBottom: '16px' }}>
@@ -358,10 +634,10 @@ export default function ControlDetails() {
           </div>
         )}
 
-        {/* Uploaded Evidence Section */}
+        {/* Uploaded Evidence Table */}
         <div style={{ marginBottom: '24px' }}>
           <h4 style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-            Uploaded Evidence
+            Uploaded Evidence ({uploadedFiles.length})
           </h4>
 
           {uploadedFiles.length > 0 ? (
@@ -371,6 +647,7 @@ export default function ControlDetails() {
                   <thead>
                     <tr>
                       <th>File Name</th>
+                      <th>Requirement Mapping</th>
                       <th>File Type</th>
                       <th>File Size</th>
                       <th>Uploaded Date</th>
@@ -380,115 +657,133 @@ export default function ControlDetails() {
                     </tr>
                   </thead>
                   <tbody>
-                    {uploadedFiles.map((file, idx) => (
-                      <React.Fragment key={`${file.name}-${idx}`}>
-                        <tr style={file.status === 'Rejected' ? { borderBottom: 'none' } : {}}>
-                          <td style={{ fontWeight: '600', color: 'var(--text-primary)' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <FileText size={16} style={{ color: 'var(--primary)', flexShrink: 0 }} />
-                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '240px' }} title={file.name}>
-                                {file.name}
+                    {uploadedFiles.map((file, idx) => {
+                      const isPrimaryReq = primary.includes(file.requirement);
+                      return (
+                        <React.Fragment key={`${file.name}-${idx}`}>
+                          <tr style={file.status === 'Rejected' ? { borderBottom: 'none' } : {}}>
+                            <td style={{ fontWeight: '600', color: 'var(--text-primary)' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <FileText size={16} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '220px' }} title={file.name}>
+                                  {file.name}
+                                </span>
+                              </div>
+                            </td>
+                            <td>
+                              <span style={{
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                padding: '2px 8px',
+                                borderRadius: '4px',
+                                backgroundColor: isPrimaryReq ? '#EFF6FF' : '#F8FAFC',
+                                color: isPrimaryReq ? '#1D4ED8' : '#475569',
+                                border: `1px solid ${isPrimaryReq ? '#BFDBFE' : '#E2E8F0'}`,
+                                display: 'inline-block',
+                                maxWidth: '240px',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap'
+                              }} title={file.requirement}>
+                                {isPrimaryReq ? '★ Mandatory: ' : 'Supporting: '}{file.requirement}
                               </span>
-                            </div>
-                            <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', fontWeight: '400', marginTop: '2px' }}>
-                              Requirement: {file.requirement}
-                            </span>
-                          </td>
-                          <td>
-                            <span style={{ fontSize: '11.5px', padding: '2px 6px', backgroundColor: 'var(--bg-main)', borderRadius: 'var(--radius-sm)', fontWeight: '600', color: 'var(--text-secondary)' }}>
-                              {file.type}
-                            </span>
-                          </td>
-                          <td>{file.size}</td>
-                          <td>{file.date}</td>
-                          <td>{file.uploadedBy}</td>
-                          <td>
-                            {renderEvidenceStatusBadge(file.status)}
-                          </td>
-                          <td>
-                            <div style={{ display: 'flex', gap: '8px', whiteSpace: 'nowrap' }}>
-                              <button 
-                                className="btn btn-secondary" 
-                                style={{ padding: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                                onClick={() => handlePreviewFile(file)}
-                                title="Preview"
-                              >
-                                <Eye size={16} />
-                              </button>
-
-                              <button
-                                className="btn btn-secondary"
-                                style={{ padding: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                                onClick={() => handleDownloadFile(file)}
-                                title="Download"
-                              >
-                                <Download size={16} />
-                              </button>
-
-                              <button
-                                className="btn btn-secondary"
-                                style={{ padding: '8px', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                                onClick={() => {
-                                  if (confirm(`Are you sure you want to delete "${file.name}"?`)) {
-                                    handleDeleteFile(file);
-                                  }
-                                }}
-                                title="Delete"
-                              >
-                                <Trash2 size={16} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-
-                        {/* Rejected Alert Box below evidence item with Auditor Feedback and Reupload option */}
-                        {file.status === 'Rejected' && (
-                          <tr key={`rejected-alert-${idx}`}>
-                            <td colSpan={7} style={{ padding: '8px 16px 16px 16px', backgroundColor: 'var(--bg-card, #FFF)' }}>
-                              <div style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                backgroundColor: '#FEF2F2',
-                                border: '1px solid #FCA5A5',
-                                borderRadius: '8px',
-                                padding: '12px 16px',
-                                gap: '16px'
-                              }}>
-                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', flex: 1 }}>
-                                  <AlertTriangle size={20} style={{ color: '#C5221F', marginTop: '2px', flexShrink: 0 }} />
-                                  <div>
-                                    <div style={{ fontWeight: '700', fontSize: '13.5px', color: '#991B1B', marginBottom: '2px' }}>
-                                      Evidence Rejected by Auditor
-                                    </div>
-                                    <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
-                                      <strong style={{ color: '#991B1B' }}>Auditor Feedback:</strong> <span style={{ color: '#1F2937', fontWeight: '500' }}>{file.clientFeedback || file.client_feedback || (file.status === 'Rejected' && (file.auditorNotes || file.auditor_notes)) || 'Auditor rejected this evidence. Please re-upload corrected documentation.'}</span>
-                                    </div>
-                                  </div>
-                                </div>
-                                <button
-                                  className="btn btn-primary"
-                                  style={{
-                                    backgroundColor: '#C5221F',
-                                    borderColor: '#C5221F',
-                                    whiteSpace: 'nowrap',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '6px',
-                                    padding: '8px 14px',
-                                    fontSize: '12.5px',
-                                    flexShrink: 0
-                                  }}
-                                  onClick={() => handleReuploadClick(file)}
+                            </td>
+                            <td>
+                              <span style={{ fontSize: '11.5px', padding: '2px 6px', backgroundColor: 'var(--bg-main)', borderRadius: 'var(--radius-sm)', fontWeight: '600', color: 'var(--text-secondary)' }}>
+                                {file.type}
+                              </span>
+                            </td>
+                            <td>{file.size}</td>
+                            <td>{file.date}</td>
+                            <td>{file.uploadedBy}</td>
+                            <td>
+                              {renderEvidenceStatusBadge(file.status)}
+                            </td>
+                            <td>
+                              <div style={{ display: 'flex', gap: '8px', whiteSpace: 'nowrap' }}>
+                                <button 
+                                  className="btn btn-secondary" 
+                                  style={{ padding: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                  onClick={() => handlePreviewFile(file)}
+                                  title="Preview"
                                 >
-                                  <Upload size={14} /> Reupload Evidence
+                                  <Eye size={16} />
+                                </button>
+
+                                <button
+                                  className="btn btn-secondary"
+                                  style={{ padding: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                  onClick={() => handleDownloadFile(file)}
+                                  title="Download"
+                                >
+                                  <Download size={16} />
+                                </button>
+
+                                <button
+                                  className="btn btn-secondary"
+                                  style={{ padding: '8px', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                  onClick={() => {
+                                    if (confirm(`Are you sure you want to delete "${file.name}"?`)) {
+                                      handleDeleteFile(file);
+                                    }
+                                  }}
+                                  title="Delete"
+                                >
+                                  <Trash2 size={16} />
                                 </button>
                               </div>
                             </td>
                           </tr>
-                        )}
-                      </React.Fragment>
-                    ))}
+
+                          {/* Rejected Alert Box below evidence item with Auditor Feedback and Reupload option */}
+                          {file.status === 'Rejected' && (
+                            <tr key={`rejected-alert-${idx}`}>
+                              <td colSpan={8} style={{ padding: '8px 16px 16px 16px', backgroundColor: 'var(--bg-card, #FFF)' }}>
+                                <div style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  backgroundColor: '#FEF2F2',
+                                  border: '1px solid #FCA5A5',
+                                  borderRadius: '8px',
+                                  padding: '12px 16px',
+                                  gap: '16px'
+                                }}>
+                                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', flex: 1 }}>
+                                    <AlertTriangle size={20} style={{ color: '#C5221F', marginTop: '2px', flexShrink: 0 }} />
+                                    <div>
+                                      <div style={{ fontWeight: '700', fontSize: '13.5px', color: '#991B1B', marginBottom: '2px' }}>
+                                        Evidence Rejected by Auditor
+                                      </div>
+                                      <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+                                        <strong style={{ color: '#991B1B' }}>Auditor Feedback:</strong> <span style={{ color: '#1F2937', fontWeight: '500' }}>{file.clientFeedback || file.client_feedback || (file.status === 'Rejected' && (file.auditorNotes || file.auditor_notes)) || 'Auditor rejected this evidence. Please re-upload corrected documentation.'}</span>
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <button
+                                    className="btn btn-primary"
+                                    style={{
+                                      backgroundColor: '#C5221F',
+                                      borderColor: '#C5221F',
+                                      whiteSpace: 'nowrap',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '6px',
+                                      padding: '8px 14px',
+                                      fontSize: '12.5px',
+                                      flexShrink: 0
+                                    }}
+                                    onClick={() => handleReuploadClick(file)}
+                                  >
+                                    <Upload size={14} /> Reupload Evidence
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -500,46 +795,28 @@ export default function ControlDetails() {
           )}
         </div>
 
-        {/* Missing Evidence Section */}
-        <div style={{ marginBottom: '24px', borderTop: '1px solid var(--border-color)', paddingTop: '20px' }}>
-          <h4 style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-            Missing Evidence
-          </h4>
-
-          {missingRequirements.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {missingRequirements.map((req, idx) => (
-                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', backgroundColor: '#FEF2F2' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <AlertTriangle size={16} style={{ color: 'var(--primary)' }} />
-                    <div>
-                      <span style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)' }}>{req}</span>
-                      <span style={{ display: 'block', fontSize: '11px', color: '#C5221F', fontWeight: '500' }}>Status: Pending</span>
-                    </div>
-                  </div>
-                  <button
-                    className="btn btn-primary"
-                    style={{ padding: '6px 12px', fontSize: '12.5px' }}
-                    onClick={() => handleUploadNowClick(req)}
-                  >
-                    <Upload size={12} /> Upload Now
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#137333', backgroundColor: '#E6F4EA', padding: '12px 16px', borderRadius: 'var(--radius-md)', fontSize: '13px' }}>
-              <ShieldCheck size={16} />
-              <span>All required evidence deliverables have been uploaded successfully.</span>
-            </div>
-          )}
-        </div>
-
         {/* Evidence Upload Area Section */}
         <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '20px' }}>
           <h4 style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Evidence Upload Area
           </h4>
+
+          {/* Active target banner if user clicked upload for a specific deliverable */}
+          {activeReqForUpload && (
+            <div className="cd-active-upload-target">
+              <div>
+                <strong>Targeting Requirement:</strong> {activeReqForUpload}
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setActiveReqForUpload(null)}
+                style={{ padding: '3px 8px', fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '4px' }}
+              >
+                <X size={12} /> Clear (General Upload)
+              </button>
+            </div>
+          )}
 
           {uploading ? (
             /* Upload Progress Indicator */
@@ -576,10 +853,35 @@ export default function ControlDetails() {
                 <Upload size={24} />
               </div>
               <span className="dropzone-text">Drag & Drop files here or click to upload</span>
-              <span className="dropzone-hint">Allowed formats: PDF, DOC, DOCX, PNG, JPG, JPEG, ZIP (Maximum file size: 100 MB)</span>
+              <span className="dropzone-hint">Allowed formats: PDF, DOC, DOCX, PNG, JPG, JPEG, ZIP (Maximum file size: 2 MB)</span>
             </div>
           )}
         </div>
+      </div>
+
+      {/* ─── Bottom Navigation Stepper ─── */}
+      <div className="cd-bottom-nav-bar">
+        <button
+          type="button"
+          className="btn btn-secondary cd-stepper-btn"
+          onClick={() => handleNavigateControl(prevControl)}
+          disabled={!prevControl}
+        >
+          <ChevronLeft size={16} /> Prev Control ({prevControl ? (prevControl.standard || prevControl.id) : 'Start'})
+        </button>
+
+        <div className="cd-stepper-info-pill">
+          <span>Control {currentIndex >= 0 ? currentIndex + 1 : 1} of {controls.length}</span>
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-primary cd-stepper-btn"
+          onClick={() => handleNavigateControl(nextControl)}
+          disabled={!nextControl}
+        >
+          Next Control ({nextControl ? (nextControl.standard || nextControl.id) : 'End'}) <ChevronRight size={16} />
+        </button>
       </div>
 
       {/* Real Document Preview Modal */}
@@ -595,7 +897,6 @@ export default function ControlDetails() {
               <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Loading preview...</span>
             </div>
           ) : previewUrl && isPreviewable(previewFile?.type) ? (
-            // Render PDF or Image inline
             previewFile?.type === 'PDF' ? (
               <iframe
                 src={previewUrl}
@@ -610,7 +911,6 @@ export default function ControlDetails() {
               />
             )
           ) : previewUrl ? (
-            // File type not previewable inline — offer download link
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
               <FileText size={48} style={{ color: 'var(--primary)' }} />
               <h4 style={{ fontSize: '15px', fontWeight: '700', color: 'var(--text-primary)' }}>{previewFile?.name}</h4>
@@ -626,14 +926,13 @@ export default function ControlDetails() {
               </button>
             </div>
           ) : (
-            // No backend reference — show info card
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
               <FileText size={48} style={{ color: 'var(--primary)' }} />
               <h4 style={{ fontSize: '15px', fontWeight: '700', color: 'var(--text-primary)' }}>{previewFile?.name}</h4>
               <p style={{ fontSize: '12px', color: 'var(--text-secondary)', maxWidth: '360px', lineHeight: '1.5' }}>
                 <strong>Requirement Mapping:</strong> {previewFile?.requirement}<br />
                 <strong>Size:</strong> {previewFile?.size} | <strong>Uploaded On:</strong> {previewFile?.date}<br /><br />
-                Preview is not available for this file. It may be mock data or the backend is unreachable.
+                Preview is not available for this file at the moment.
               </p>
             </div>
           )}

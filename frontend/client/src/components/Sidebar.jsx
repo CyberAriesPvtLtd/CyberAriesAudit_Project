@@ -75,7 +75,7 @@ export default function Sidebar({ isOpen, toggleSidebar }) {
           })}
         </nav>
 
-        <div class="sidebar-footer">
+        <div className="sidebar-footer">
           <button 
             className="sidebar-item" 
             onClick={logout} 

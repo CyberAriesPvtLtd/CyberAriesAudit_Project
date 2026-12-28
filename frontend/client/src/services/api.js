@@ -25,6 +25,26 @@ axiosClient.interceptors.request.use((config) => {
   return Promise.reject(error);
 });
 
+// Response interceptor to catch 401 Unauthorized (session expired)
+axiosClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response && error.response.status === 401) {
+      const isLoginRequest = error.config && error.config.url && error.config.url.includes('/auth/login');
+      if (!isLoginRequest) {
+        localStorage.removeItem('cc_token');
+        localStorage.removeItem('cc_user');
+        sessionStorage.setItem('session_expired_message', 'Your session has expired. Please log in again to continue.');
+        window.dispatchEvent(new Event('cyberaries_session_expired'));
+        if (!window.location.hash.includes('/login')) {
+          window.location.hash = '#/login?expired=1';
+        }
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 // ─── Authentication Endpoints ─────────────────────────────────────
 
 export const login = async (username, password) => {
@@ -40,6 +60,13 @@ export const changePassword = async (userId, current_password, new_password) => 
     current_password,
     new_password,
   });
+  return data;
+};
+
+// ─── Company Endpoints ─────────────────────────────────────────────
+
+export const getCompanyById = async (companyId) => {
+  const { data } = await axiosClient.get(`/company/${companyId}`);
   return data;
 };
 
@@ -66,19 +93,41 @@ export const getControls = async () => {
   return data;
 };
 
-// Step 1 of upload: ask the backend for a presigned MinIO upload URL.
-export const getPresignedUploadUrl = async (companyId, fileName, mimeType) => {
+// Step 1 of upload: ask the backend for a presigned S3 POST upload policy.
+export const getPresignedUploadUrl = async (companyId, fileName, mimeType, fileSize) => {
   const { data } = await axiosClient.post(
     `/evidence-files/presign?company_id=${encodeURIComponent(companyId)}`,
-    { file_name: fileName, mime_type: mimeType }
+    { file_name: fileName, mime_type: mimeType, file_size: fileSize }
   );
-  return data; // { upload_url, storage_key }
+  return data; // { upload_url, storage_key, evidence_item_id, upload_method, upload_fields, max_file_size_bytes }
 };
 
-// The actual byte transfer — goes straight to MinIO, not through our API.
-// onProgress receives 0-100 for a real progress bar (replaces the old
-// setInterval simulation in ControlDetails.jsx).
-export const uploadFileToStorage = async (uploadUrl, file, onProgress) => {
+// The actual byte transfer — goes straight to S3/MinIO/RustFS, not through our API.
+// Uses presigned POST policy (enforcing max size at the storage layer), with PUT fallback.
+export const uploadFileToStorage = async (
+  uploadUrl,
+  file,
+  onProgress,
+  uploadMethod = 'POST',
+  uploadFields = null
+) => {
+  if (uploadMethod === 'POST' && uploadFields && typeof uploadFields === 'object') {
+    const formData = new FormData();
+    Object.entries(uploadFields).forEach(([key, value]) => {
+      formData.append(key, value);
+    });
+    // S3 requires the file field to be last in the multipart form body.
+    formData.append('file', file);
+    await axios.post(uploadUrl, formData, {
+      onUploadProgress: (evt) => {
+        if (onProgress && evt.total) {
+          onProgress(Math.round((evt.loaded * 100) / evt.total));
+        }
+      },
+    });
+    return;
+  }
+
   await axios.put(uploadUrl, file, {
     headers: { 'Content-Type': file.type || 'application/octet-stream' },
     onUploadProgress: (evt) => {
@@ -144,11 +193,17 @@ export const deleteEvidenceItem = async (evidenceItemId) => {
 export const uploadEvidenceFile = async ({
   file, companyId, uploadedBy, auditControlId, onProgress,
 }) => {
-  const { upload_url, storage_key, evidence_item_id } = await getPresignedUploadUrl(
-    companyId, file.name, file.type
+  const {
+    upload_url,
+    storage_key,
+    evidence_item_id,
+    upload_method,
+    upload_fields,
+  } = await getPresignedUploadUrl(
+    companyId, file.name, file.type, file.size
   );
 
-  await uploadFileToStorage(upload_url, file, onProgress);
+  await uploadFileToStorage(upload_url, file, onProgress, upload_method, upload_fields);
 
   return confirmEvidenceUpload(evidence_item_id, {
     file_name: file.name,
@@ -161,10 +216,61 @@ export const uploadEvidenceFile = async ({
   });
 };
 
+// ─── Report Download ──────────────────────────────────────────────
+
+export const getAuditReports = async (frameworkId) => {
+  const { data } = await axiosClient.get(`/api/reports/list/${frameworkId}`);
+  return data;
+};
+
+export const downloadAuditReport = async (frameworkId) => {
+  try {
+    const response = await axiosClient.get(`/api/reports/download/${frameworkId}`, {
+      responseType: 'blob',
+    });
+
+    const disposition = response.headers['content-disposition'] || '';
+    const match = disposition.match(/filename="?([^";]+)"?/i);
+    const fileName = match ? match[1] : 'CSCRF_Final_Report.docx';
+
+    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', fileName);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+
+    return fileName;
+  } catch (err) {
+    let message = err.message || 'Failed to download report.';
+    const body = err.response?.data;
+    try {
+      let text = null;
+      if (typeof Blob !== 'undefined' && body instanceof Blob) {
+        text = await body.text();
+      } else if (typeof body === 'string') {
+        text = body;
+      } else if (body && typeof body === 'object' && body.detail) {
+        text = JSON.stringify(body);
+      }
+      if (text) {
+        const parsed = JSON.parse(text);
+        if (typeof parsed.detail === 'string') message = parsed.detail;
+      }
+    } catch {
+      /* keep fallback error message */
+    }
+    throw new Error(message);
+  }
+};
+
 // Default export for convenience
 const api = {
   login,
   changePassword,
+  getCompanyById,
   getCompanyAuditFrameworks,
   getAuditControlsByFramework,
   getPresignedUploadUrl,
@@ -177,6 +283,8 @@ const api = {
   unlinkEvidence,
   deleteEvidenceItem,
   uploadEvidenceFile,
+  getAuditReports,
+  downloadAuditReport,
 };
 
 export default api;

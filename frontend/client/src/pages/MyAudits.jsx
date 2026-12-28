@@ -74,13 +74,12 @@ export default function MyAudits() {
   const getAuditStats = (auditObj) => {
     const list = allControls[auditObj.audit_name] || [];
     const total = list.length;
-    const completed = list.filter(c => c.status === 'Completed' || c.status === 'Submitted' || c.evidenceFile || (c.evidenceFiles && c.evidenceFiles.length > 0)).length;
+    const completed = list.filter(c => c.status === 'Completed').length;
     const pct = total ? Math.round((completed / total) * 100) : 0;
-    
+
     let status = auditObj.status || 'Pending';
-    
-    let dueDate = auditObj.target_fy || '2026-12-31';
-    
+    let dueDate = auditObj.target_fy || '—';
+
     return { total, completed, percentage: pct, status, dueDate };
   };
 
@@ -101,7 +100,10 @@ export default function MyAudits() {
 
         {/* Audits Card Grid */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '24px' }}>
-          {[...clientAudits].sort((a, b) => b.id - a.id).map(auditObj => {
+          {[...clientAudits].sort((a, b) => {
+            if (a.created_at && b.created_at) return new Date(b.created_at) - new Date(a.created_at);
+            return String(b.id).localeCompare(String(a.id));
+          }).map(auditObj => {
             const stats = getAuditStats(auditObj);
             
             return (
@@ -352,8 +354,12 @@ export default function MyAudits() {
             <tbody>
               {filteredControls.map((ctrl) => {
                 const rulesArray = ctrl.frameworkRulesList || (ctrl.standard ? ctrl.standard.split(', ').filter(Boolean) : []);
-                const isCompleted = ctrl.status === 'Completed' || ctrl.status === 'Submitted' || ctrl.evidenceFile || (ctrl.evidenceFiles && ctrl.evidenceFiles.length > 0);
-                const displayStatus = isCompleted ? 'Completed' : 'Incomplete';
+                const displayStatus = ctrl.status || 'Action Required';
+                const statusBadge = displayStatus === 'Completed'
+                  ? 'badge-completed'
+                  : displayStatus === 'In Progress'
+                    ? 'badge-in_progress'
+                    : 'badge-pending';
                 
                 return (
                 <tr key={ctrl.id}>
@@ -398,7 +404,7 @@ export default function MyAudits() {
                     </div>
                   </td>
                   <td>
-                    <span className={displayStatus === 'Completed' ? 'badge-completed' : 'badge-pending'} style={{ padding: '4px 8px', borderRadius: '12px', fontSize: '12px', fontWeight: '500', display: 'inline-block' }}>
+                    <span className={statusBadge} style={{ padding: '4px 8px', borderRadius: '12px', fontSize: '12px', fontWeight: '500', display: 'inline-block' }}>
                       {displayStatus}
                     </span>
                   </td>

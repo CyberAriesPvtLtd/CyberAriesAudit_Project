@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useClient } from '../context/ClientContext';
-import { Search, Bell, ShieldAlert, CheckCircle, User, Settings, LogOut, Menu } from 'lucide-react';
+import { Bell, ShieldAlert, CheckCircle, User, Settings, LogOut, Menu } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 
 export default function TopNav({ toggleSidebar }) {
@@ -54,18 +54,8 @@ export default function TopNav({ toggleSidebar }) {
           </button>
         </div>
 
-        {/* Center Section: Centered Search Bar */}
-        <div className="top-nav-center">
-          <div className="search-bar-container">
-            <Search size={18} className="search-icon" />
-            <input 
-              type="text" 
-              placeholder="Global search requirements, uploaded evidence..." 
-              className="search-input"
-              id="global-search"
-            />
-          </div>
-        </div>
+        {/* Center Section */}
+        <div className="top-nav-center" />
 
         {/* Right Section: Action Widgets */}
         <div className="top-nav-right" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
@@ -133,11 +123,11 @@ export default function TopNav({ toggleSidebar }) {
             <div style={{ position: 'relative' }}>
               <button className="profile-trigger" onClick={handleProfileClick}>
                 <div className="profile-avatar">
-                  {currentUser?.avatarInitials || 'SC'}
+                  {currentUser?.avatarInitials || (currentUser?.fullName ? currentUser.fullName.charAt(0).toUpperCase() : 'C')}
                 </div>
                 <div className="profile-info">
-                  <span className="profile-name">{currentUser?.fullName || 'Sarah Connor'}</span>
-                  <span className="profile-role">{currentUser?.companyName || 'Aether Technologies'}</span>
+                  <span className="profile-name">{currentUser?.fullName || currentUser?.username || 'Client'}</span>
+                  <span className="profile-role">{currentUser?.companyName || ''}</span>
                 </div>
               </button>
 
@@ -161,11 +151,13 @@ export default function TopNav({ toggleSidebar }) {
                 >
                   <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-color)', fontSize: '13px' }}>
                     <div style={{ fontWeight: 600, color: 'var(--text-primary)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-                      {currentUser?.email || 's.connor@aether.io'}
+                      {currentUser?.email || currentUser?.username || ''}
                     </div>
-                    <div style={{ color: 'var(--text-secondary)', fontSize: '11px', marginTop: '2px' }}>
-                      {currentUser?.phone || '+1 (555) 234-5678'}
-                    </div>
+                    {currentUser?.phone && (
+                      <div style={{ color: 'var(--text-secondary)', fontSize: '11px', marginTop: '2px' }}>
+                        {currentUser.phone}
+                      </div>
+                    )}
                   </div>
                   <Link 
                     to="/profile" 

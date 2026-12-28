@@ -7,7 +7,7 @@ from typing import Optional, Dict, Any
 from google import genai
 from google.genai import types
 
-from app.config import GOOGLE_API_KEY
+from app.config import GOOGLE_API_KEY, GEMINI_MODEL
 
 logger = logging.getLogger(__name__)
 
@@ -53,9 +53,8 @@ class AIAuditorService:
         - Remediation Days (e.g. 30 or 45 days)
         """
         clean_note = (raw_note or "").strip()
-        is_compliant = compliance_status == "Compliant"
         is_partial = compliance_status == "Partially Compliant"
-        default_days = 45 if is_partial else 30
+        default_days = 30 if is_partial else 45
 
         # Try live Gemini call if client is initialized
         if self.client:
@@ -119,7 +118,13 @@ OUTPUT FORMAT: Return ONLY a valid JSON object with the exact keys:
   "remediation_days": {default_days}
 }}
 """
-        candidate_models = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-2.5-flash"]
+        configured_primary = (GEMINI_MODEL or "gemini-3.8-flash").strip()
+        candidate_models = list(dict.fromkeys([
+            configured_primary,
+            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-flash-latest",
+        ]))
         for model in candidate_models:
             try:
                 response = self.client.models.generate_content(
@@ -132,6 +137,7 @@ OUTPUT FORMAT: Return ONLY a valid JSON object with the exact keys:
                 )
                 if response and response.text:
                     parsed = json.loads(response.text.strip())
+                    logger.info("[AIAuditorService] Synthesized evaluation using model '%s'.", model)
                     return {
                         "report_note": parsed.get("report_note", ""),
                         "root_cause_analysis": parsed.get("root_cause_analysis"),
@@ -141,10 +147,8 @@ OUTPUT FORMAT: Return ONLY a valid JSON object with the exact keys:
                         "is_mock": False
                     }
             except Exception as e:
-                err_str = str(e)
-                if "404" in err_str or "not found" in err_str.lower():
-                    continue
-                raise e
+                logger.debug("[AIAuditorService] Model %s failed: %s", model, e)
+                continue
 
         raise RuntimeError("All candidate Gemini models failed.")
 

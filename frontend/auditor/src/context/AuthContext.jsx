@@ -15,6 +15,29 @@ export const AuthProvider = ({ children }) => {
   const [selectedClient, setSelectedClient] = useState("");
   const [selectedAudit, setSelectedAudit] = useState("");
   const [auditsData, setAuditsData] = useState({});
+  const [auditReports, setAuditReports] = useState(() => {
+    try {
+      const saved = localStorage.getItem('cyberaries_audit_reports');
+      return saved ? JSON.parse(saved) : {};
+    } catch (e) {
+      return {};
+    }
+  });
+
+  // Listen for global auditor session expiration
+  useEffect(() => {
+    const handleExpired = () => {
+      setUser(null);
+      setAssignedClients([]);
+      setClientAuditsMapping({});
+      setSelectedClient('');
+      setSelectedAudit('');
+      setAuditsData({});
+      localStorage.removeItem('auditor_audits_data');
+    };
+    window.addEventListener('auditor_session_expired', handleExpired);
+    return () => window.removeEventListener('auditor_session_expired', handleExpired);
+  }, []);
 
   useEffect(() => {
     const loadRealData = async () => {
@@ -26,6 +49,12 @@ export const AuthProvider = ({ children }) => {
 
         const isAuditorOrAdmin = user.role === 'admin';
         const myFrameworkIds = new Set();
+        frameworksList.forEach(fw => {
+          const isFwAssigned = (fw.assigned_auditors || []).includes(user.id);
+          if (isFwAssigned || isAuditorOrAdmin) {
+            myFrameworkIds.add(fw.id);
+          }
+        });
         controlsList.forEach(ctrl => {
           if (ctrl.assigned_to === user.id || isAuditorOrAdmin) {
             myFrameworkIds.add(ctrl.framework_id);
@@ -38,6 +67,14 @@ export const AuthProvider = ({ children }) => {
 
         const companyMap = {};
         companiesList.forEach(c => { companyMap[c.id] = c.company_name; });
+
+        if (user.company_id && companyMap[user.company_id]) {
+          const directCompanyName = companyMap[user.company_id];
+          newAssignedClients.add(directCompanyName);
+          if (!newClientAuditsMapping[directCompanyName]) {
+            newClientAuditsMapping[directCompanyName] = [];
+          }
+        }
 
         for (const fw of frameworksList) {
           if (!myFrameworkIds.has(fw.id)) continue;
@@ -60,7 +97,23 @@ export const AuthProvider = ({ children }) => {
           }
 
           const fwControls = controlsList.filter(c => c.framework_id === fw.id);
-          const assignedControls = fwControls.filter(c => c.assigned_to === user.id || isAuditorOrAdmin);
+          const isFwAssigned = (fw.assigned_auditors || []).includes(user.id);
+          const assignedControls = fwControls.filter(c =>
+            c.assigned_to === user.id ||
+            isAuditorOrAdmin ||
+            (!c.assigned_to && isFwAssigned) ||
+            (!c.assigned_to && (fw.assigned_auditors || []).length === 0)
+          );
+
+          // Stable canonical sorting: guarantees controls never jump on status update, file upload, or evaluation
+          assignedControls.sort((a, b) => {
+            const timeA = new Date(a.control?.created_at || a.created_at || 0).getTime();
+            const timeB = new Date(b.control?.created_at || b.created_at || 0).getTime();
+            if (timeA !== timeB) return timeA - timeB;
+            const codeA = String(a.control?.control_id || a.control_id || a.id);
+            const codeB = String(b.control?.control_id || b.control_id || b.id);
+            return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
+          });
 
           let pending = 0;
           let completed = 0;
@@ -104,6 +157,7 @@ export const AuthProvider = ({ children }) => {
           newAuditsData[companyName][auditName] = {
             framework_id: fw.id,
             company_id: cid,
+            status: fw.status || 'Pending',
             controls: assignedControls,
             stats: {
               assigned: assignedControls.length,
@@ -113,7 +167,7 @@ export const AuthProvider = ({ children }) => {
             },
             evidence: mappedEvidence,
             findings: [],
-            reports: [],
+            reports: (auditReports && auditReports[fw.id]) ? auditReports[fw.id] : [],
             progress: {
               score: assignedControls.length ? Math.round((completed / assignedControls.length) * 100) : 0,
               completed: completed,
@@ -154,12 +208,24 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     // Check for existing session in localStorage on mount
     const storedUser = localStorage.getItem('cyberaries_user');
-    if (storedUser) {
+    const storedToken = localStorage.getItem('cyberaries_token');
+    if (storedUser && storedToken && storedToken.split('.').length === 3) {
       try {
-        setUser(JSON.parse(storedUser));
+        const parsed = JSON.parse(storedUser);
+        const role = (parsed?.role || '').toLowerCase();
+        if (role === 'auditor' || role === 'admin') {
+          setUser(parsed);
+        } else {
+          localStorage.removeItem('cyberaries_user');
+          localStorage.removeItem('cyberaries_token');
+        }
       } catch (e) {
         localStorage.removeItem('cyberaries_user');
+        localStorage.removeItem('cyberaries_token');
       }
+    } else {
+      localStorage.removeItem('cyberaries_user');
+      localStorage.removeItem('cyberaries_token');
     }
     setIsLoading(false);
   }, []);
@@ -187,15 +253,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const updateEvidenceStatus = async (evidenceId, newStatus, clientFeedback = null) => {
-    try {
-      await api.updateEvidenceStatus(evidenceId, newStatus, user?.id, clientFeedback);
-      if (clientFeedback !== null && clientFeedback !== undefined && String(clientFeedback).trim() !== "") {
-        await api.updateClientFeedback(evidenceId, clientFeedback);
-      }
-    } catch (err) {
-      console.error("Failed to update evidence status:", err);
-      return;
-    }
+    await api.updateEvidenceStatus(evidenceId, newStatus, user?.id, clientFeedback);
 
     setAuditsData(prev => {
       const clientData = prev[selectedClient] || {};
@@ -227,12 +285,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const updateEvidenceNotes = async (evidenceId, notes) => {
-    try {
-      await api.updateEvidenceNotes(evidenceId, notes);
-    } catch (err) {
-      console.error("Failed to update evidence notes:", err);
-      return;
-    }
+    await api.updateEvidenceNotes(evidenceId, notes);
 
     setAuditsData(prev => {
       const clientData = prev[selectedClient] || {};
@@ -260,12 +313,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const updateClientFeedback = async (evidenceId, feedback) => {
-    try {
-      await api.updateClientFeedback(evidenceId, feedback);
-    } catch (err) {
-      console.error("Failed to update client feedback:", err);
-      return;
-    }
+    await api.updateClientFeedback(evidenceId, feedback);
 
     setAuditsData(prev => {
       const clientData = prev[selectedClient] || {};
@@ -296,6 +344,11 @@ export const AuthProvider = ({ children }) => {
     setIsLoading(true);
     try {
       const response = await api.login(email, password);
+      const role = (response.user?.role || '').toLowerCase();
+      if (role !== 'auditor' && role !== 'admin') {
+        setIsLoading(false);
+        return { success: false, error: 'Access denied. Auditor or Administrator role required.' };
+      }
 
       const userData = {
         id: response.user.id,
@@ -314,38 +367,27 @@ export const AuthProvider = ({ children }) => {
 
       return { success: true };
     } catch (err) {
-      if (err.message?.includes('Network Error') || !err.response) {
-        console.warn("[CyberAries] Backend server offline. Logging in with offline auditor profile.");
-        const offlineUser = {
-          id: 'auditor-1',
-          email: email || 'rahul.sharma@cyberaries.com',
-          name: 'Rahul Sharma',
-          username: (email && email.split('@')[0]) || 'rahul.sharma',
-          role: 'auditor',
-          company_id: 'comp-01',
-          token: 'offline-jwt-token'
-        };
-        localStorage.setItem('cyberaries_user', JSON.stringify(offlineUser));
-        localStorage.setItem('cyberaries_token', offlineUser.token);
-        setUser(offlineUser);
-        setIsLoading(false);
-        return { success: true };
-      }
       setIsLoading(false);
       console.error('[CyberAries] Auditor login failed:', err.response?.data?.detail || err.message);
-      return { success: false, error: err.response?.data?.detail || 'Invalid credentials' };
+      return { success: false, error: err.response?.data?.detail || 'Invalid credentials or server unreachable' };
     }
   };
 
   const logout = () => {
     localStorage.removeItem('cyberaries_user');
     localStorage.removeItem('cyberaries_token');
+    localStorage.removeItem('auditor_audits_data');
     setUser(null);
+    setAssignedClients([]);
+    setClientAuditsMapping({});
+    setSelectedClient('');
+    setSelectedAudit('');
+    setAuditsData({});
   };
 
   const saveControlEvaluation = async (controlId, evaluationData, isSubmitted = false) => {
-    const auditorId = user?.id || 'auditor-1';
-    const storageKey = `auditor_eval_${auditorId}_${controlId}`;
+    const auditorId = user?.id;
+    const storageKey = auditorId ? `auditor_eval_${auditorId}_${controlId}` : null;
     const payload = {
       ...evaluationData,
       controlId,
@@ -356,47 +398,47 @@ export const AuthProvider = ({ children }) => {
       updatedAt: new Date().toISOString(),
     };
 
-    // 1. Persist to localStorage
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(payload));
-      const regKey = `auditor_evaluations_store_${auditorId}`;
-      const existingReg = JSON.parse(localStorage.getItem(regKey) || '{}');
-      existingReg[controlId] = payload;
-      localStorage.setItem(regKey, JSON.stringify(existingReg));
-    } catch (e) {
-      console.error("Failed to save evaluation to localStorage", e);
+    // 1. Persist draft snapshot to localStorage when user id is available
+    if (storageKey && auditorId) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(payload));
+        const regKey = `auditor_evaluations_store_${auditorId}`;
+        const existingReg = JSON.parse(localStorage.getItem(regKey) || '{}');
+        existingReg[controlId] = payload;
+        localStorage.setItem(regKey, JSON.stringify(existingReg));
+      } catch (e) {
+        console.error("Failed to save evaluation to localStorage", e);
+      }
     }
 
-    // 2. Persist to backend if API is reachable
-    try {
-      const idToUpdate = evaluationData.auditControlId || controlId;
-      if (idToUpdate) {
-        const backendPayload = {
-          compliance_status: evaluationData.complianceStatus || null,
-          risk_rating: evaluationData.riskRating || null,
-          similar_issue: evaluationData.similarIssue === 'Yes' ? true : (evaluationData.similarIssue === 'No' ? false : null),
-          root_cause_analysis: evaluationData.rootCause || null,
-          impact_analysis: evaluationData.impactAnalysis || null,
-          recommendation: evaluationData.recommendations || null,
-          remediation_days: evaluationData.remediationDays ? Number(evaluationData.remediationDays) : null,
-          management_response: evaluationData.managementResponse || null,
-          auditor_notes: evaluationData.auditorNotes || null,
-        };
-        try {
-          if (api.evaluateAuditControl) {
-            await api.evaluateAuditControl(idToUpdate, backendPayload);
-          }
-        } catch (evalErr) {
-          if (api.updateAuditControl) {
-            await api.updateAuditControl(idToUpdate, {
-              status: isSubmitted ? (evaluationData.complianceStatus || 'Completed') : 'In Progress',
-              evaluation: payload
-            });
-          }
+    // 2. Persist to backend
+    const idToUpdate = evaluationData.auditControlId || controlId;
+    let syncedFrameworkStatus = null;
+    if (idToUpdate) {
+      const backendPayload = {
+        compliance_status: evaluationData.complianceStatus || null,
+        risk_rating: evaluationData.riskRating || null,
+        similar_issue: evaluationData.similarIssue === 'Yes' ? true : (evaluationData.similarIssue === 'No' ? false : null),
+        root_cause_analysis: evaluationData.rootCause || null,
+        impact_analysis: evaluationData.impactAnalysis || null,
+        recommendation: evaluationData.recommendations || null,
+        remediation_days: evaluationData.remediationDays ? Number(evaluationData.remediationDays) : null,
+        management_response: evaluationData.managementResponse || null,
+        auditor_notes: evaluationData.auditorNotes || null,
+      };
+      if (api.evaluateAuditControl) {
+        await api.evaluateAuditControl(idToUpdate, backendPayload);
+        const fwId = auditsData[selectedClient]?.[selectedAudit]?.framework_id;
+        if (fwId && api.getAuditFrameworkById) {
+          const refreshedFw = await api.getAuditFrameworkById(fwId).catch(() => null);
+          if (refreshedFw?.status) syncedFrameworkStatus = refreshedFw.status;
         }
+      } else if (api.updateAuditControl) {
+        await api.updateAuditControl(idToUpdate, {
+          status: isSubmitted ? (evaluationData.complianceStatus || 'Completed') : 'In Progress',
+          evaluation: payload
+        });
       }
-    } catch (e) {
-      // Offline fallback: handled by localStorage
     }
 
     // 3. Update active audit controls & stats in real-time
@@ -433,13 +475,16 @@ export const AuthProvider = ({ children }) => {
       });
 
       const total = updatedControls.length;
-      const completedCount = updatedControls.filter(c => c.compliance_status && c.compliance_status !== '').length;
+      const completedCount = updatedControls.filter(
+        c => c.status === 'Completed' || c.status === 'Approved'
+      ).length;
       return {
         ...prev,
         [selectedClient]: {
           ...clientData,
           [selectedAudit]: {
             ...auditData,
+            status: syncedFrameworkStatus || auditData.status || 'Pending',
             controls: updatedControls,
             stats: {
               ...(auditData.stats || {}),
@@ -461,7 +506,8 @@ export const AuthProvider = ({ children }) => {
   };
 
   const getControlEvaluation = (controlId) => {
-    const auditorId = user?.id || 'auditor-1';
+    const auditorId = user?.id;
+    if (!auditorId) return null;
     const storageKey = `auditor_eval_${auditorId}_${controlId}`;
     try {
       const stored = localStorage.getItem(storageKey);
@@ -472,17 +518,176 @@ export const AuthProvider = ({ children }) => {
     return null;
   };
 
+  // Report persistence helpers
+  const saveAuditReport = (frameworkId, report) => {
+    if (!frameworkId || !report) return;
+    setAuditReports(prev => {
+      const existing = prev[frameworkId] || [];
+      const filtered = existing.filter(r => r.id !== report.id);
+      const updated = [report, ...filtered];
+      const nextState = { ...prev, [frameworkId]: updated };
+      try {
+        localStorage.setItem('cyberaries_audit_reports', JSON.stringify(nextState));
+      } catch (e) {
+        console.error('Failed to save audit reports to localStorage', e);
+      }
+      return nextState;
+    });
+
+    setAuditsData(prev => {
+      const clientData = prev[selectedClient] || {};
+      const auditData = clientData[selectedAudit];
+      if (!auditData) return prev;
+      const currentReports = auditData.reports || [];
+      const updatedReports = [report, ...currentReports.filter(r => r.id !== report.id)];
+      return {
+        ...prev,
+        [selectedClient]: {
+          ...clientData,
+          [selectedAudit]: {
+            ...auditData,
+            reports: updatedReports,
+          }
+        }
+      };
+    });
+  };
+
+  const updateAuditReportStatus = (frameworkId, reportId, status) => {
+    if (!frameworkId || !reportId) return;
+    setAuditReports(prev => {
+      const existing = prev[frameworkId] || [];
+      const updated = existing.map(r => r.id === reportId ? { ...r, status } : r);
+      const nextState = { ...prev, [frameworkId]: updated };
+      try {
+        localStorage.setItem('cyberaries_audit_reports', JSON.stringify(nextState));
+      } catch (e) {
+        console.error('Failed to update audit report in localStorage', e);
+      }
+      return nextState;
+    });
+
+    setAuditsData(prev => {
+      const clientData = prev[selectedClient] || {};
+      const auditData = clientData[selectedAudit];
+      if (!auditData) return prev;
+      const currentReports = auditData.reports || [];
+      const updatedReports = currentReports.map(r => r.id === reportId ? { ...r, status } : r);
+      return {
+        ...prev,
+        [selectedClient]: {
+          ...clientData,
+          [selectedAudit]: {
+            ...auditData,
+            reports: updatedReports,
+          }
+        }
+      };
+    });
+
+    api.updateAuditReportStatus(frameworkId, reportId, status)
+      .then((res) => {
+        if (res?.framework_status) {
+          setAuditsData(prev => {
+            const next = { ...prev };
+            for (const clientKey of Object.keys(next)) {
+              const clientAudits = { ...(next[clientKey] || {}) };
+              let changed = false;
+              for (const auditKey of Object.keys(clientAudits)) {
+                if (clientAudits[auditKey]?.framework_id === frameworkId) {
+                  clientAudits[auditKey] = {
+                    ...clientAudits[auditKey],
+                    status: res.framework_status,
+                  };
+                  changed = true;
+                }
+              }
+              if (changed) next[clientKey] = clientAudits;
+            }
+            return next;
+          });
+        }
+      })
+      .catch(e => console.warn(e));
+  };
+
+  const deleteAuditReport = (frameworkId, reportId) => {
+    if (!frameworkId || !reportId) return;
+    setAuditReports(prev => {
+      const existing = prev[frameworkId] || [];
+      const updated = existing.filter(r => r.id !== reportId);
+      const nextState = { ...prev, [frameworkId]: updated };
+      try {
+        localStorage.setItem('cyberaries_audit_reports', JSON.stringify(nextState));
+      } catch (e) {
+        console.error('Failed to delete audit report from localStorage', e);
+      }
+      return nextState;
+    });
+
+    setAuditsData(prev => {
+      const clientData = prev[selectedClient] || {};
+      const auditData = clientData[selectedAudit];
+      if (!auditData) return prev;
+      const currentReports = auditData.reports || [];
+      const updatedReports = currentReports.filter(r => r.id !== reportId);
+      return {
+        ...prev,
+        [selectedClient]: {
+          ...clientData,
+          [selectedAudit]: {
+            ...auditData,
+            reports: updatedReports,
+          }
+        }
+      };
+    });
+
+    api.deleteAuditReport(frameworkId, reportId)
+      .then((res) => {
+        if (res?.framework_status) {
+          setAuditsData(prev => {
+            const next = { ...prev };
+            for (const clientKey of Object.keys(next)) {
+              const clientAudits = { ...(next[clientKey] || {}) };
+              let changed = false;
+              for (const auditKey of Object.keys(clientAudits)) {
+                if (clientAudits[auditKey]?.framework_id === frameworkId) {
+                  clientAudits[auditKey] = {
+                    ...clientAudits[auditKey],
+                    status: res.framework_status,
+                  };
+                  changed = true;
+                }
+              }
+              if (changed) next[clientKey] = clientAudits;
+            }
+            return next;
+          });
+        }
+      })
+      .catch(e => console.warn(e));
+  };
+
   // Get active selected data
   const clientData = auditsData[selectedClient] || {};
-  const activeAuditData = clientData[selectedAudit] || {
+  const rawAuditData = clientData[selectedAudit] || {
     framework_id: null,
     company_id: null,
+    status: 'Pending',
     stats: { assigned: 0, pending: 0, completed: 0, aiReview: 0 },
     controls: [],
     evidence: [],
     findings: [],
     reports: [],
     progress: { score: 0, completed: 0, total: 0 }
+  };
+  const activeFwId = rawAuditData.framework_id;
+  const activeAuditData = {
+    ...rawAuditData,
+    reports: (activeFwId && auditReports[activeFwId] && auditReports[activeFwId].length > 0)
+      ? auditReports[activeFwId]
+      : (rawAuditData.reports || [])
   };
 
   const value = {
@@ -502,6 +707,9 @@ export const AuthProvider = ({ children }) => {
     updateClientFeedback,
     saveControlEvaluation,
     getControlEvaluation,
+    saveAuditReport,
+    updateAuditReportStatus,
+    deleteAuditReport,
     login,
     logout
   };

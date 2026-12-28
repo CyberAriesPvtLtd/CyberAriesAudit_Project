@@ -13,25 +13,23 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
-  # ─── MinIO Object Storage (evidence files) ─────────────────────
-  minio:
-    image: minio/minio:latest
-    container_name: cyberaries_minio
+  # ─── S3-Compatible Object Storage (RustFS, drop-in for MinIO) ─
+  s3:
+    image: rustfs/rustfs:latest
+    container_name: cyberaries_s3
     restart: unless-stopped
     environment:
-      MINIO_ROOT_USER: cyberaries_admin
-      MINIO_ROOT_PASSWORD: admin@123
-    command: server /data --console-address ":9001"
+      RUSTFS_ACCESS_KEY: cyberaries_admin
+      RUSTFS_SECRET_KEY: admin@123
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CORS_ALLOWED_ORIGINS: "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://127.0.0.1:5173,http://127.0.0.1:5174,http://127.0.0.1:5175"
     ports:
       - "9000:9000"
       - "9001:9001"
     volumes:
       - minio_data:/data
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
 
 volumes:
   pgdata:

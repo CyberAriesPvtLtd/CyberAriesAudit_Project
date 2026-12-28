@@ -31,7 +31,6 @@ import {
   Loader2
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { initialFrameworkRules } from '../data/frameworkRulesData';
 import * as api from '../services/api';
 import Modal from '../components/Modal';
 import './ControlDetails.css';
@@ -73,72 +72,75 @@ const deriveDeliverables = (control) => {
   return { primary, secondary };
 };
 
-// Helper for Generating Overall Control AI Telemetry & Synthesis
-const getControlAITelemetry = (control, evidenceItems, finding) => {
-  if (finding) {
-    return {
-      risk: finding.risk || 'High',
-      confidence: finding.confidence || 94,
-      message: finding.message,
-      reasoning: finding.reasoning,
-      overallReportNote: `Automated telemetry scan of compliance artifacts for ${control?.name || 'this control'} identified regulatory deficiency: ${finding.message}. SEBI CSCRF guidelines mandate immediate corrective remediation within assigned grace period.`,
-      rootCause: `Discrepancy identified in system telemetry: ${finding.message}`,
-      impact: `Non-compliance with SEBI CSCRF standard: ${finding.reasoning || 'Compromises organizational security posture.'}`,
-      recommendation: `Remediate technical configuration gap according to SEBI CSCRF operational guidelines and re-submit certified evidence.`
-    };
+// Helper to parse multi-step test procedures from Excel (";" or newline / numbered steps) into individual TC-01, TC-02, etc.
+const parseTestCases = (rawText) => {
+  if (!rawText || !String(rawText).trim()) {
+    return [
+      {
+        id: 'TC-01',
+        title: 'Regulatory Audit Procedure',
+        desc: 'Verify documented policy approval, inspect active configuration console exports, and test enforcement against regulatory baseline.'
+      }
+    ];
   }
 
-  const primaryDocs = control?.primaryDocuments || [];
-  const missingCount = Math.max(0, primaryDocs.length - evidenceItems.length);
+  // Normalize JSON-escaped newlines and carriage returns
+  const text = String(rawText).replace(/\\r\\n|\\n/g, '\n').trim();
+  // Split on semicolons, newlines, or whitespace before numbered items (e.g. "1. ", "2) ")
+  const parts = text
+    .split(/(?:;|\r?\n)+/)
+    .flatMap(chunk => chunk.split(/\s+(?=\d+[\.\)]\s+)/))
+    .map(p => p.trim())
+    .filter(Boolean);
 
-  if (missingCount > 0 && evidenceItems.length === 0) {
-    return {
-      risk: 'High',
-      confidence: 96,
-      message: `Zero deliverables submitted for mandatory requirement (${primaryDocs.join(', ')}).`,
-      reasoning: `SEBI CSCRF mandates documented policy and implementation artifacts to substantiate operational enforcement.`,
-      overallReportNote: `Audit verification for ${control?.name || 'this control'} could not be completed due to missing primary deliverables (${primaryDocs.join(', ')}). Control marked Non-Compliant pending client submission of certified documentation.`,
-      rootCause: `Client has not uploaded mandatory primary evidence deliverables (${primaryDocs.join(', ')}).`,
-      impact: `Inability to verify operational security posture under SEBI CSCRF regulatory framework.`,
-      recommendation: `Management must immediately upload certified documentation (${primaryDocs.join(', ')}) signed by CISO / Authorized Signatory.`
-    };
-  } else if (missingCount > 0) {
-    return {
-      risk: 'Medium',
-      confidence: 91,
-      message: `Partial evidence coverage. ${evidenceItems.length} of ${primaryDocs.length} required primary deliverables uploaded.`,
-      reasoning: `Secondary or corroborating artifacts remain pending for complete regulatory verification.`,
-      overallReportNote: `Preliminary audit review for ${control?.name || 'this control'} validates submitted artifact (${evidenceItems[0]?.fileName}), but secondary required documentation remains outstanding. Recommended for Partially Compliant evaluation with 30-day submission milestone.`,
-      rootCause: `Incomplete evidence submission. Required deliverable (${primaryDocs[primaryDocs.length - 1] || 'Supporting artifact'}) was omitted.`,
-      impact: `Partial verification achieved; secondary risk exposure remains unaddressed.`,
-      recommendation: `Request client upload the remaining primary deliverables to achieve full compliance.`
-    };
-  } else {
-    return {
-      risk: 'Low',
-      confidence: 95,
-      message: `All required primary evidence deliverables uploaded and verified against SEBI CSCRF baseline.`,
-      reasoning: `Cryptographic signatures, policy statements, and technical artifacts satisfy framework criteria.`,
-      overallReportNote: `Cybersecurity audit review for ${control?.name || 'this control'} completed successfully. Submitted deliverable (${evidenceItems[0]?.fileName || 'Documentation'}) satisfies SEBI CSCRF compliance criteria. Recommended evaluation: Compliant.`,
-      rootCause: `No non-compliance observed. System artifacts align with regulatory specifications.`,
-      impact: `Positive operational adherence; controls operate effectively.`,
-      recommendation: `Maintain continuous periodic review cycle as mandated by regulatory framework.`
-    };
+  if (parts.length === 0) {
+    return [
+      {
+        id: 'TC-01',
+        title: 'Regulatory Audit Procedure',
+        desc: text
+      }
+    ];
   }
+
+  return parts.map((part, idx) => {
+    const cleanDesc = part.replace(/^\d+[\.\)]\s*/, '').trim();
+    const idStr = `TC-${String(idx + 1).padStart(2, '0')}`;
+    return {
+      id: idStr,
+      title: parts.length > 1 ? `Regulatory Audit Procedure ${idx + 1}` : 'Regulatory Audit Procedure',
+      desc: cleanDesc || part
+    };
+  });
 };
 
-// Helper for Generating Evidence-Specific AI Telemetry
-const getEvidenceAITelemetry = (ev, control) => {
-  if (ev.ai_notes && ev.ai_notes.trim()) return ev.ai_notes;
-  const isPdf = (ev.fileName || '').toLowerCase().endsWith('.pdf');
-  const isImg = (ev.fileName || '').match(/\.(png|jpg|jpeg|webp)$/i);
-
-  if (isPdf) {
-    return `Document structure & metadata verified. Policy header and clause alignment validated against ${control?.name || 'SEBI CSCRF'}.`;
-  } else if (isImg) {
-    return `System console screenshot telemetry validated. Parameter settings inspected for RBAC, MFA, and cryptographic enforcement.`;
+// Helper to parse dynamic CIA classification flags from the Excel / DB string
+const parseCiaClassification = (rawCia) => {
+  if (!rawCia || String(rawCia).trim() === '' || String(rawCia).trim() === '-') {
+    return {
+      confidentiality: true,
+      integrity: true,
+      availability: false,
+      displayLabel: 'Confidentiality, Integrity'
+    };
   }
-  return `Deliverable artifact parsed. Verification confirmed against baseline criteria for ${control?.name || 'control'}.`;
+
+  const str = String(rawCia).toLowerCase();
+  const isC = str.includes('confidential') || str === 'c/i/a' || (/\bc\b/.test(str) && !str.includes('access'));
+  const isI = str.includes('integrity') || str === 'c/i/a' || /\bi\b/.test(str);
+  const isA = str.includes('availability') || str === 'c/i/a' || /\ba\b/.test(str);
+
+  const parts = [];
+  if (isC) parts.push('Confidentiality');
+  if (isI) parts.push('Integrity');
+  if (isA) parts.push('Availability');
+
+  return {
+    confidentiality: isC,
+    integrity: isI,
+    availability: isA,
+    displayLabel: parts.length > 0 ? parts.join(', ') : rawCia
+  };
 };
 
 export default function ControlDetails() {
@@ -151,7 +153,6 @@ export default function ControlDetails() {
     selectedAudit,
     activeAuditData,
     updateEvidenceStatus,
-    updateEvidenceNotes,
     updateClientFeedback,
     saveControlEvaluation,
     getControlEvaluation
@@ -159,7 +160,11 @@ export default function ControlDetails() {
 
   // 1. Resolve Control ID from params or query string
   const queryParams = new URLSearchParams(location.search);
-  const resolvedControlId = paramControlId || queryParams.get('id') || queryParams.get('controlId') || 'FR-001';
+  const resolvedControlId =
+    paramControlId ||
+    queryParams.get('id') ||
+    queryParams.get('controlId') ||
+    (activeAuditData?.controls?.[0]?.id ? String(activeAuditData.controls[0].id) : '');
 
   // 2. Control Master Info State
   const [controlData, setControlData] = useState(null);
@@ -168,9 +173,7 @@ export default function ControlDetails() {
 
   // 3. Evidence Files State for this control
   const [evidenceList, setEvidenceList] = useState([]);
-  const [evidenceNotesDraft, setEvidenceNotesDraft] = useState({});
   const [clientFeedbackDraft, setClientFeedbackDraft] = useState({});
-  const [savingNoteId, setSavingNoteId] = useState(null);
   const [savingFeedbackId, setSavingFeedbackId] = useState(null);
   const [rejectingFileId, setRejectingFileId] = useState(null);
 
@@ -254,16 +257,11 @@ export default function ControlDetails() {
             }
           }
         } catch (apiErr) {
-          // Backend API error
+          console.error('Failed to fetch control details:', apiErr);
         }
 
-        // Fallback to local rulebook database if not found via API
-        if (!matchedControl) {
-          matchedControl = initialFrameworkRules.find(r =>
-            String(r.id) === String(resolvedControlId) ||
-            r.frameworkRules?.includes(resolvedControlId) ||
-            resolvedControlId.includes(r.id)
-          ) || initialFrameworkRules[0];
+        if (isMounted && !matchedControl) {
+          setControlData(null);
         }
 
         if (isMounted && matchedControl) {
@@ -271,8 +269,12 @@ export default function ControlDetails() {
 
           const systemVal = matchedControl.system_entity || matchedControl.systemEntity ||
             ((matchedControl.frameworkCategory || '').toLowerCase().includes('vendor') ? 'Vendor / Third-Party' : 'IT System (Infrastructure)');
-          const ciaVal = matchedControl.cia_classification || matchedControl.ciaClassification || 'C/I/A';
+          const ciaVal = matchedControl.cia_classification || matchedControl.ciaClassification ||
+            (matchedAC && (matchedAC.cia_classification || matchedAC.ciaClassification)) || null;
+          const parsedCia = parseCiaClassification(ciaVal);
+
           const testProcedureVal = matchedControl.test_procedure || matchedControl.testProcedure ||
+            (matchedAC && (matchedAC.test_procedure || matchedAC.testProcedure)) ||
             'Verify documented policy approval, inspect active configuration console exports, and test enforcement against regulatory baseline.';
 
           const normalized = {
@@ -287,25 +289,15 @@ export default function ControlDetails() {
             primaryDocuments: primary,
             secondaryDocuments: secondary,
             systemEntity: systemVal,
-            ciaClassification: ciaVal,
+            ciaClassification: parsedCia.displayLabel,
             testProcedure: testProcedureVal,
+            defaultRecommendation: matchedControl.default_recommendation || '',
             cia: {
-              confidentiality: true,
-              integrity: true,
-              availability: (matchedControl.controlDomain || '').toLowerCase().includes('recover') || (matchedControl.controlDomain || '').toLowerCase().includes('detect')
+              confidentiality: parsedCia.confidentiality,
+              integrity: parsedCia.integrity,
+              availability: parsedCia.availability
             },
-            testCases: [
-              {
-                id: 'TC-01',
-                title: 'Regulatory Audit Procedure',
-                desc: testProcedureVal
-              },
-              {
-                id: 'TC-02',
-                title: 'Evidence Deliverable Verification',
-                desc: 'Reconcile uploaded client evidence files against framework primary and secondary deliverable criteria.'
-              }
-            ]
+            testCases: parseTestCases(testProcedureVal)
           };
           setControlData(normalized);
         }
@@ -374,7 +366,7 @@ export default function ControlDetails() {
     const savedLocal = getControlEvaluation ? getControlEvaluation(resolvedControlId) : null;
     const ac = auditControlRecord;
 
-    if (ac && ac.compliance_status) {
+    if (ac && (ac.compliance_status || ac.ai_notes || ac.auditor_notes || ac.risk_rating)) {
       setEvaluation({
         complianceStatus: ac.compliance_status || '',
         riskRating: ac.risk_rating || '',
@@ -384,9 +376,9 @@ export default function ControlDetails() {
         recommendations: ac.recommendation || '',
         remediationDays: ac.remediation_days ? String(ac.remediation_days) : '',
         managementResponse: ac.management_response || '',
-        auditorNotes: ac.auditor_notes || '',
-        isDraft: ac.status !== 'Completed',
-        isSubmitted: ac.status === 'Completed',
+        auditorNotes: ac.auditor_notes || ac.ai_notes || '',
+        isDraft: ac.status !== 'Completed' && ac.status !== 'Approved',
+        isSubmitted: ac.status === 'Completed' || ac.status === 'Approved',
         lastSaved: ac.evaluated_at || null
       });
     } else if (savedLocal) {
@@ -423,20 +415,7 @@ export default function ControlDetails() {
     setValidationErrors({});
   }, [resolvedControlId, auditControlRecord, user]);
 
-  // ─── AI Findings Match ──────────────────────────────────────────────
-  const activeFindings = (activeAuditData?.findings || []).filter(f => {
-    const fId = String(f.controlId || '').toLowerCase();
-    const target = String(resolvedControlId).toLowerCase();
-    const ruleName = String(controlData?.name || '').toLowerCase();
-    return fId.includes(target) || target.includes(fId) || (ruleName && fId.includes(ruleName));
-  });
-
-  const primaryFinding = activeFindings.length > 0 ? activeFindings[0] : null;
-
-  // Compute Overall AI Telemetry for this Control
-  const overallAITelemetry = getControlAITelemetry(controlData, evidenceList, primaryFinding);
-
-  // ─── Stepper Navigation Across 29 Controls ────────────────────────
+  // ─── Stepper Navigation Across Controls ───────────────────────────
   const assignedControls = activeAuditData?.controls || [];
   const totalControlsCount = assignedControls.length;
 
@@ -483,17 +462,12 @@ export default function ControlDetails() {
       } else {
         await api.updateEvidenceStatus(evidenceId, 'Rejected', user?.id, feedback);
       }
-      if (updateClientFeedback) {
-        await updateClientFeedback(evidenceId, feedback);
-      } else {
-        await api.updateClientFeedback(evidenceId, feedback);
-      }
       setEvidenceList(prev => prev.map(ev => ev.id === evidenceId ? { ...ev, status: 'Rejected', client_feedback: feedback } : ev));
       setRejectingFileId(null);
       showToast('Evidence marked as Rejected. Client instruction sent to client dashboard.', 'success');
     } catch (err) {
       console.error('Failed to reject evidence:', err);
-      showToast('Failed to reject evidence', 'error');
+      showToast(err.response?.data?.detail || 'Failed to reject evidence', 'error');
     } finally {
       setSavingFeedbackId(null);
     }
@@ -508,50 +482,14 @@ export default function ControlDetails() {
       } else {
         await api.updateClientFeedback(evidenceId, feedbackText);
       }
-      await api.updateEvidenceStatus(evidenceId, 'Rejected', user?.id, feedbackText);
       setEvidenceList(prev => prev.map(ev => ev.id === evidenceId ? { ...ev, client_feedback: feedbackText } : ev));
       showToast('Client feedback saved! Client will see this instruction.', 'success');
     } catch (err) {
       console.error('Failed to save client feedback:', err);
-      showToast('Failed to save client feedback', 'error');
+      showToast(err.response?.data?.detail || 'Failed to save client feedback', 'error');
     } finally {
       setSavingFeedbackId(null);
     }
-  };
-
-  const handleSaveEvidenceNote = async (evidenceId) => {
-    const noteText = evidenceNotesDraft[evidenceId] !== undefined ? evidenceNotesDraft[evidenceId] : '';
-    setSavingNoteId(evidenceId);
-    try {
-      if (updateEvidenceNotes) {
-        await updateEvidenceNotes(evidenceId, noteText);
-      } else {
-        await api.updateEvidenceNotes(evidenceId, noteText);
-      }
-      setEvidenceList(prev => prev.map(ev => ev.id === evidenceId ? { ...ev, auditor_notes: noteText } : ev));
-      showToast('Internal auditor note saved for evidence file', 'success');
-    } finally {
-      setSavingNoteId(null);
-    }
-  };
-
-
-  // Adopt Evidence-Specific Note from AI
-  const handleAdoptEvidenceAINote = (evidenceId, aiNote) => {
-    setEvidenceNotesDraft(prev => ({
-      ...prev,
-      [evidenceId]: aiNote
-    }));
-    showToast('Evidence-specific AI note adopted into note input! Click Save Note to confirm.', 'success');
-  };
-
-  // Adopt Evidence AI as Client Feedback
-  const handleAdoptEvidenceAIFeedback = (evidenceId, aiNote) => {
-    setClientFeedbackDraft(prev => ({
-      ...prev,
-      [evidenceId]: `Verification gap identified by automated inspection: ${aiNote}. Please re-upload updated deliverable.`
-    }));
-    showToast('AI note adopted into Client Feedback! Click Save Feedback to confirm.', 'success');
   };
 
   const handlePreviewFile = async (ev) => {
@@ -637,41 +575,6 @@ export default function ControlDetails() {
     }
   };
 
-  // ─── Adopt Overall Control AI Note into Report Notes Component ─────
-  const handleAdoptOverallNoteToReport = (noteText) => {
-    const textToSet = noteText || overallAITelemetry.overallReportNote;
-    setEvaluation(prev => ({
-      ...prev,
-      auditorNotes: textToSet
-    }));
-
-    showToast('Overall AI Executive Synthesis adopted into Audit Report Notes!', 'success');
-    setTimeout(() => {
-      const el = document.getElementById('report-notes-component');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-    }, 150);
-  };
-
-  // ─── Adopt AI Finding into Non-Compliance Observations ──────────────
-  const handleAdoptAIFindingToObservations = () => {
-    setEvaluation(prev => ({
-      ...prev,
-      complianceStatus: prev.complianceStatus === 'Compliant' ? 'Partially Compliant' : (prev.complianceStatus || 'Partially Compliant'),
-      riskRating: overallAITelemetry.risk || prev.riskRating || 'High',
-      similarIssue: prev.similarIssue || 'No',
-      rootCause: overallAITelemetry.rootCause,
-      impactAnalysis: overallAITelemetry.impact,
-      recommendations: overallAITelemetry.recommendation,
-      remediationDays: prev.remediationDays || '30'
-    }));
-
-    showToast('AI flaw finding adopted into Non-Compliance Observations! Review below.', 'success');
-    setTimeout(() => {
-      const el = document.getElementById('auditor-evaluation-form');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-    }, 150);
-  };
-
   // ─── 1-Click Pre-fill for Missing Deliverable ────────────────────────
   const handlePreFillMissingEvidence = () => {
     const missingDocs = (controlData?.primaryDocuments || []).join(', ') || 'Mandatory policy and configuration artifacts';
@@ -696,10 +599,22 @@ export default function ControlDetails() {
 
   // ─── Form Input Change Handler ────────────────────────────────────
   const handleFieldChange = (field, value) => {
-    setEvaluation(prev => ({
-      ...prev,
-      [field]: value
-    }));
+    setEvaluation(prev => {
+      const next = {
+        ...prev,
+        [field]: value
+      };
+      // Pre-fill Excel default recommendation into Executive Audit Notes when auditor selects Compliant
+      if (
+        field === 'complianceStatus' &&
+        value === 'Compliant' &&
+        !String(prev.auditorNotes || '').trim() &&
+        controlData?.defaultRecommendation
+      ) {
+        next.auditorNotes = controlData.defaultRecommendation;
+      }
+      return next;
+    });
 
     if (validationErrors[field]) {
       setValidationErrors(prev => {
@@ -718,14 +633,18 @@ export default function ControlDetails() {
   // ─── Save Draft Action ─────────────────────────────────────────────
   const handleSaveDraft = async () => {
     const targetAuditControlId = auditControlRecord?.id || resolvedControlId;
-    const saved = await saveControlEvaluation(resolvedControlId, { ...evaluation, auditControlId: targetAuditControlId }, false);
-    setEvaluation(prev => ({
-      ...prev,
-      isDraft: true,
-      isSubmitted: false,
-      lastSaved: saved?.updatedAt || new Date().toISOString()
-    }));
-    showToast('Evaluation draft saved successfully.', 'success');
+    try {
+      const saved = await saveControlEvaluation(resolvedControlId, { ...evaluation, auditControlId: targetAuditControlId }, false);
+      setEvaluation(prev => ({
+        ...prev,
+        isDraft: true,
+        isSubmitted: false,
+        lastSaved: saved?.updatedAt || new Date().toISOString()
+      }));
+      showToast('Evaluation draft saved successfully.', 'success');
+    } catch (err) {
+      showToast(err.response?.data?.detail || 'Failed to save draft evaluation.', 'error');
+    }
   };
 
   // ─── Submit Evaluation Action ──────────────────────────────────────
@@ -768,14 +687,18 @@ export default function ControlDetails() {
 
     setValidationErrors({});
     const targetAuditControlId = auditControlRecord?.id || resolvedControlId;
-    const saved = await saveControlEvaluation(resolvedControlId, { ...evaluation, auditControlId: targetAuditControlId }, true);
-    setEvaluation(prev => ({
-      ...prev,
-      isSubmitted: true,
-      isDraft: false,
-      lastSaved: saved?.updatedAt || new Date().toISOString()
-    }));
-    showToast('Evaluation submitted successfully! Assessment persisted in database.', 'success');
+    try {
+      const saved = await saveControlEvaluation(resolvedControlId, { ...evaluation, auditControlId: targetAuditControlId }, true);
+      setEvaluation(prev => ({
+        ...prev,
+        isSubmitted: true,
+        isDraft: false,
+        lastSaved: saved?.updatedAt || new Date().toISOString()
+      }));
+      showToast('Evaluation submitted successfully! Assessment persisted in database.', 'success');
+    } catch (err) {
+      showToast(err.response?.data?.detail || 'Failed to submit evaluation to server.', 'error');
+    }
   };
 
   const renderDomainBadge = (domain) => {
@@ -847,11 +770,11 @@ export default function ControlDetails() {
           </button>
 
           <div className="cd-stepper-info-pill">
-            <strong>Control {currentControlIndex >= 0 ? currentControlIndex + 1 : 1} of {totalControlsCount || 29}</strong>
+            <strong>Control {totalControlsCount > 0 ? (currentControlIndex >= 0 ? currentControlIndex + 1 : 1) : 0} of {totalControlsCount}</strong>
             <span className="cd-stepper-divider">•</span>
             <span style={{ color: '#137333', fontWeight: 600 }}>{evaluatedControlsCount} Evaluated</span>
             <span className="cd-stepper-divider">•</span>
-            <span style={{ color: '#B06000', fontWeight: 600 }}>{Math.max(0, (totalControlsCount || 29) - evaluatedControlsCount)} Pending</span>
+            <span style={{ color: '#B06000', fontWeight: 600 }}>{Math.max(0, totalControlsCount - evaluatedControlsCount)} Pending</span>
           </div>
 
           <button
@@ -877,7 +800,7 @@ export default function ControlDetails() {
               padding: '3px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: '600',
               backgroundColor: '#F8FAFC', border: '1px solid var(--border-color)', color: 'var(--text-secondary)'
             }}>
-              {controlData?.frameworkType || 'SEBI CSCRF'}
+              {controlData?.frameworkType || selectedAudit || '-'}
             </span>
             {evaluation.complianceStatus && (
               <span style={{
@@ -893,10 +816,10 @@ export default function ControlDetails() {
           </div>
 
           <h1 className="cd-header-title">
-            {controlData ? controlData.name : 'Loading Control Details...'}
+            {loadingControl ? 'Loading Control Details...' : (controlData ? controlData.name : 'Control not found in active audit')}
           </h1>
           <p className="cd-header-subtitle">
-            Client: <strong>{selectedClient || 'Enterprise Client'}</strong> • Audit: <strong>{selectedAudit || 'SEBI CSCRF'}</strong> • Category: <strong>{controlData?.frameworkCategory || 'GRC'}</strong>
+            Client: <strong>{selectedClient || '-'}</strong> • Audit: <strong>{selectedAudit || '-'}</strong> • Category: <strong>{controlData?.frameworkCategory || '-'}</strong>
           </p>
         </div>
       </div>
@@ -910,31 +833,45 @@ export default function ControlDetails() {
           <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Standard Baseline Checklist</span>
         </div>
 
-        <div className="cd-info-grid">
-          <div className="cd-info-item">
-            <span className="cd-info-label">System (RE / Vendor)</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
-              <span style={{
-                display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 10px', borderRadius: '6px',
-                backgroundColor: (controlData?.systemEntity || '').toLowerCase().includes('vendor') ? '#FFF7ED' : '#F0FDF4',
-                border: `1px solid ${(controlData?.systemEntity || '').toLowerCase().includes('vendor') ? '#FFEDD5' : '#DCFCE7'}`,
-                color: (controlData?.systemEntity || '').toLowerCase().includes('vendor') ? '#C2410C' : '#15803D',
-                fontSize: '12px', fontWeight: '600'
-              }}>
-                {(controlData?.systemEntity || '').toLowerCase().includes('vendor') ? <Building2 size={13} /> : <Server size={13} />}
-                {controlData?.systemEntity || 'IT System (Infrastructure)'}
-              </span>
-            </div>
-          </div>
-
+        <div className="cd-master-info-grid">
           <div className="cd-info-item">
             <span className="cd-info-label">Framework Category</span>
-            <span className="cd-info-value">{controlData?.frameworkCategory || 'Governance & Identity'}</span>
+            <span className="cd-info-value">{controlData?.frameworkCategory || '-'}</span>
           </div>
 
           <div className="cd-info-item">
             <span className="cd-info-label">Framework Subcategory</span>
-            <span className="cd-info-value">{controlData?.frameworkSubcategory || 'Access Controls'}</span>
+            <span className="cd-info-value">{controlData?.frameworkSubcategory || '-'}</span>
+          </div>
+
+          <div className="cd-info-item" style={{ gridColumn: 'span 1' }}>
+            <span className="cd-info-label">System / Entity (RE / Vendor)</span>
+            <div className="cd-system-pills-container">
+              {(() => {
+                const raw = controlData?.systemEntity || '';
+                const items = raw.split(';').map(s => s.trim()).filter(Boolean);
+                if (items.length === 0) {
+                  return (
+                    <span className="cd-system-pill re">
+                      <Server size={13} color="#475569" />
+                      <span>IT System (Infrastructure)</span>
+                    </span>
+                  );
+                }
+                return items.map((item, idx) => {
+                  const isVendor = item.toLowerCase().includes('vendor') || item.toLowerCase().includes('third-party') || item.toLowerCase().includes('outsourced');
+                  return (
+                    <span
+                      key={idx}
+                      className={`cd-system-pill ${isVendor ? 'vendor' : 're'}`}
+                    >
+                      {isVendor ? <Building2 size={13} color="#EA580C" /> : <Server size={13} color="#475569" />}
+                      <span>{item}</span>
+                    </span>
+                  );
+                });
+              })()}
+            </div>
           </div>
         </div>
 
@@ -949,20 +886,20 @@ export default function ControlDetails() {
         {/* C/I/A Classification Triad */}
         <div>
           <span className="cd-info-label" style={{ display: 'block', marginBottom: '10px' }}>
-            C/I/A Classification {controlData?.ciaClassification ? `(${controlData.ciaClassification})` : '(Confidentiality, Integrity, Availability)'}
+            C/I/A Classification {controlData?.ciaClassification ? `(${controlData.ciaClassification})` : ''}
           </span>
           <div className="cd-cia-container">
-            <div className={`cd-cia-badge ${controlData?.cia?.confidentiality ? 'active-c' : ''}`}>
+            <div className={`cd-cia-badge ${controlData?.cia?.confidentiality ? 'active-c' : 'inactive'}`}>
               <span className="cd-cia-letter">C</span>
-              <span>Confidentiality {controlData?.cia?.confidentiality ? '• High Impact' : '• N/A'}</span>
+              <span>Confidentiality {controlData?.cia?.confidentiality ? '• High Impact' : '• Not Applicable'}</span>
             </div>
-            <div className={`cd-cia-badge ${controlData?.cia?.integrity ? 'active-i' : ''}`}>
+            <div className={`cd-cia-badge ${controlData?.cia?.integrity ? 'active-i' : 'inactive'}`}>
               <span className="cd-cia-letter">I</span>
-              <span>Integrity {controlData?.cia?.integrity ? '• High Impact' : '• N/A'}</span>
+              <span>Integrity {controlData?.cia?.integrity ? '• High Impact' : '• Not Applicable'}</span>
             </div>
-            <div className={`cd-cia-badge ${controlData?.cia?.availability ? 'active-a' : ''}`}>
+            <div className={`cd-cia-badge ${controlData?.cia?.availability ? 'active-a' : 'inactive'}`}>
               <span className="cd-cia-letter">A</span>
-              <span>Availability {controlData?.cia?.availability ? '• High Impact' : '• Standard'}</span>
+              <span>Availability {controlData?.cia?.availability ? '• High Impact' : '• Not Applicable'}</span>
             </div>
           </div>
         </div>
@@ -976,10 +913,7 @@ export default function ControlDetails() {
             {(controlData?.testCases || []).map(tc => (
               <div key={tc.id} className="cd-testcase-item">
                 <span className="cd-testcase-id">{tc.id}</span>
-                <div>
-                  <h4 className="cd-testcase-title">{tc.title}</h4>
-                  <p className="cd-testcase-desc">{tc.desc}</p>
-                </div>
+                <p className="cd-testcase-desc">{tc.desc}</p>
               </div>
             ))}
           </div>
@@ -1083,11 +1017,9 @@ export default function ControlDetails() {
               {evidenceList.map(ev => {
                 const isPdf = ev.fileName.endsWith('.pdf');
                 const isImg = ev.fileName.match(/\.(png|jpg|jpeg|webp)$/i);
-                const currentDraft = evidenceNotesDraft[ev.id] !== undefined ? evidenceNotesDraft[ev.id] : (ev.auditor_notes || '');
                 const currentFeedback = clientFeedbackDraft[ev.id] !== undefined ? clientFeedbackDraft[ev.id] : (ev.client_feedback || '');
                 const isApproved = ev.status === 'Approved';
                 const isRejected = ev.status === 'Rejected';
-                const fileAITelemetry = getEvidenceAITelemetry(ev, controlData);
 
                 return (
                   <div key={ev.id} className={`cd-evidence-card ${isRejected ? 'rejected-card' : isApproved ? 'approved-card' : ''}`}>
@@ -1327,7 +1259,7 @@ export default function ControlDetails() {
                 B. Executive Audit Report Notes (Included in Official Audit Report)
               </label>
               <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                This overall control narrative is compiled directly into the official compliance audit report presented to SEBI and executive management.
+                Shown in the report's <strong>Recommendations / Corrective Actions</strong> column. Automatically pre-filled from the Excel baseline when <strong>Compliant</strong> is selected.
               </span>
             </div>
 
@@ -1505,7 +1437,7 @@ export default function ControlDetails() {
       {/* ─── SECTION 4: Save & Submit Action Bar ─────────────────────── */}
       <div className="cd-bottom-bar">
         <div className="cd-bottom-status-info">
-          <span>Assigned Auditor: <strong style={{ color: 'var(--text-primary)' }}>{user?.name || 'Rahul Sharma'}</strong></span>
+          <span>Assigned Auditor: <strong style={{ color: 'var(--text-primary)' }}>{user?.name || user?.username || 'Auditor'}</strong></span>
           <span>•</span>
           <span>Control: <strong style={{ color: 'var(--text-primary)' }}>{controlData?.name || resolvedControlId}</strong></span>
           {evaluation.lastSaved && (
