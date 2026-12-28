@@ -426,81 +426,82 @@ export const AuthProvider = ({ children }) => {
         management_response: evaluationData.managementResponse || null,
         auditor_notes: evaluationData.auditorNotes || null,
       };
+      let syncedFrameworkStatus = null;
+      let updatedControlFromApi = null;
       if (api.evaluateAuditControl) {
-        await api.evaluateAuditControl(idToUpdate, backendPayload);
+        updatedControlFromApi = await api.evaluateAuditControl(idToUpdate, backendPayload);
         const fwId = auditsData[selectedClient]?.[selectedAudit]?.framework_id;
         if (fwId && api.getAuditFrameworkById) {
           const refreshedFw = await api.getAuditFrameworkById(fwId).catch(() => null);
           if (refreshedFw?.status) syncedFrameworkStatus = refreshedFw.status;
         }
       } else if (api.updateAuditControl) {
-        await api.updateAuditControl(idToUpdate, {
+        updatedControlFromApi = await api.updateAuditControl(idToUpdate, {
           status: isSubmitted ? (evaluationData.complianceStatus || 'Completed') : 'In Progress',
           evaluation: payload
         });
       }
-    }
 
-    // 3. Update active audit controls & stats in real-time
-    setAuditsData(prev => {
-      const clientData = prev[selectedClient] || {};
-      const auditData = clientData[selectedAudit] || {};
-      const controls = auditData.controls || [];
-      const targetId = evaluationData.auditControlId || controlId;
+      // 3. Update active audit controls & stats in real-time using backend truth
+      setAuditsData(prev => {
+        const clientData = prev[selectedClient] || {};
+        const auditData = clientData[selectedAudit] || {};
+        const controls = auditData.controls || [];
+        const targetId = updatedControlFromApi?.id || evaluationData.auditControlId || controlId;
 
-      const updatedControls = controls.map(c => {
-        if (
-          String(c.id) === String(targetId) ||
-          String(c.control_id) === String(controlId) ||
-          String(c.control?.id) === String(controlId) ||
-          String(c.control?.control_id) === String(controlId)
-        ) {
-          return {
-            ...c,
-            compliance_status: evaluationData.complianceStatus || c.compliance_status,
-            risk_rating: evaluationData.riskRating || c.risk_rating,
-            status: isSubmitted
-              ? (evaluationData.complianceStatus === 'Compliant' ? 'Completed' : 'Pending Review')
-              : 'In Progress',
-            similar_issue: evaluationData.similarIssue === 'Yes' ? true : (evaluationData.similarIssue === 'No' ? false : null),
-            root_cause_analysis: evaluationData.rootCause || c.root_cause_analysis,
-            impact_analysis: evaluationData.impactAnalysis || c.impact_analysis,
-            recommendation: evaluationData.recommendations || c.recommendation,
-            remediation_days: evaluationData.remediationDays ? Number(evaluationData.remediationDays) : c.remediation_days,
-            management_response: evaluationData.managementResponse || c.management_response,
-            auditor_notes: evaluationData.auditorNotes || c.auditor_notes,
-          };
-        }
-        return c;
-      });
+        const updatedControls = controls.map(c => {
+          if (
+            String(c.id) === String(targetId) ||
+            String(c.control_id) === String(controlId) ||
+            String(c.control?.id) === String(controlId) ||
+            String(c.control?.control_id) === String(controlId)
+          ) {
+            return {
+              ...c,
+              compliance_status: updatedControlFromApi?.compliance_status ?? (evaluationData.complianceStatus || c.compliance_status),
+              risk_rating: updatedControlFromApi?.risk_rating ?? (evaluationData.riskRating || c.risk_rating),
+              status: updatedControlFromApi?.status || (evaluationData.complianceStatus ? 'Completed' : (isSubmitted ? 'Completed' : 'In Progress')),
+              evaluated_at: updatedControlFromApi?.evaluated_at ?? c.evaluated_at,
+              similar_issue: evaluationData.similarIssue === 'Yes' ? true : (evaluationData.similarIssue === 'No' ? false : null),
+              root_cause_analysis: evaluationData.rootCause || c.root_cause_analysis,
+              impact_analysis: evaluationData.impactAnalysis || c.impact_analysis,
+              recommendation: evaluationData.recommendations || c.recommendation,
+              remediation_days: evaluationData.remediationDays ? Number(evaluationData.remediationDays) : c.remediation_days,
+              management_response: evaluationData.managementResponse || c.management_response,
+              auditor_notes: evaluationData.auditorNotes || c.auditor_notes,
+            };
+          }
+          return c;
+        });
 
-      const total = updatedControls.length;
-      const completedCount = updatedControls.filter(
-        c => c.status === 'Completed' || c.status === 'Approved'
-      ).length;
-      return {
-        ...prev,
-        [selectedClient]: {
-          ...clientData,
-          [selectedAudit]: {
-            ...auditData,
-            status: syncedFrameworkStatus || auditData.status || 'Pending',
-            controls: updatedControls,
-            stats: {
-              ...(auditData.stats || {}),
-              assigned: total,
-              completed: completedCount,
-              pending: Math.max(0, total - completedCount)
-            },
-            progress: {
-              score: total ? Math.round((completedCount / total) * 100) : 0,
-              completed: completedCount,
-              total
+        const total = updatedControls.length;
+        const completedCount = updatedControls.filter(
+          c => c.status === 'Completed' || c.status === 'Approved'
+        ).length;
+        return {
+          ...prev,
+          [selectedClient]: {
+            ...clientData,
+            [selectedAudit]: {
+              ...auditData,
+              status: syncedFrameworkStatus || auditData.status || 'Pending',
+              controls: updatedControls,
+              stats: {
+                ...(auditData.stats || {}),
+                assigned: total,
+                completed: completedCount,
+                pending: Math.max(0, total - completedCount)
+              },
+              progress: {
+                score: total ? Math.round((completedCount / total) * 100) : 0,
+                completed: completedCount,
+                total
+              }
             }
           }
-        }
-      };
-    });
+        };
+      });
+    }
 
     return payload;
   };

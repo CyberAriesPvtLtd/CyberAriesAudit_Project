@@ -209,6 +209,8 @@ export default function ControlDetails() {
     let isMounted = true;
     const fetchControl = async () => {
       setLoadingControl(true);
+      setAuditControlRecord(null);
+      setControlData(null);
       try {
         let matchedControl = null;
         let matchedAC = null;
@@ -1453,6 +1455,7 @@ export default function ControlDetails() {
             type="button"
             className="btn btn-secondary"
             onClick={handleSaveDraft}
+            disabled={loadingControl}
           >
             <Bookmark size={16} /> Save Draft
           </button>
@@ -1461,6 +1464,7 @@ export default function ControlDetails() {
             type="button"
             className="btn btn-primary"
             onClick={handleSubmitEvaluation}
+            disabled={loadingControl}
           >
             <Send size={16} /> Submit Evaluation
           </button>
