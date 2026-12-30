@@ -18,6 +18,7 @@ const AssignedAudits = () => {
     switch (status) {
       case 'Completed': return 'badge badge-completed';
       case 'In Progress': return 'badge badge-in_progress';
+      case 'Pending':
       case 'Pending Review': return 'badge badge-pending';
       default: return 'badge';
     }
@@ -92,10 +93,11 @@ const AssignedAudits = () => {
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
                     {auditsList.map(auditName => {
                       const auditDetails = auditsData[company]?.[auditName] || {
+                        status: 'Pending',
                         stats: { assigned: 0, pending: 0, completed: 0, aiReview: 0 },
                         progress: { score: 0, completed: 0, total: 0 }
                       };
-                      const status = auditDetails.progress.score === 100 ? 'Completed' : auditDetails.progress.score > 0 ? 'In Progress' : 'Pending Review';
+                      const status = auditDetails.status || 'Pending';
                       
                       return (
                         <div 
@@ -130,7 +132,7 @@ const AssignedAudits = () => {
                                   style={{ 
                                     width: `${auditDetails.progress.score}%`, 
                                     height: '100%',
-                                    backgroundColor: auditDetails.progress.score === 100 ? '#10B981' : 'var(--primary)'
+                                    backgroundColor: status === 'Completed' ? '#10B981' : 'var(--primary)'
                                   }}
                                 ></div>
                               </div>
@@ -143,7 +145,7 @@ const AssignedAudits = () => {
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                 <CheckCircle size={12} style={{ color: '#10B981' }} />
-                                <span>{auditDetails.progress.completed} Certified</span>
+                                <span>{auditDetails.progress.completed} Evaluated</span>
                               </div>
                             </div>
                           </div>

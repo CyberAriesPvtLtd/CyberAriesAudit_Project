@@ -3,203 +3,262 @@ import api from '../services/api';
 
 const AppContext = createContext();
 
-// Companies, Clients, Auditors — fetched from backend on mount
-const initialCompanies = [];
-const initialClients = [];
-const initialAuditors = [];
-
-const initialAudits = [
-  { id: 'AUDIT-101', company: 'Aether Technologies', client: 'Sarah Connor', auditor: 'Dr. Evelyn Foster', rulebook: 'SOC 2 Type II', status: 'In Progress', progress: 68, dueDate: '2026-08-15' },
-  { id: 'AUDIT-102', company: 'Apex Financial Services', client: 'Marcus Aurelius', auditor: 'Christian Wolff', rulebook: 'SOC 2 Type II', status: 'In Progress', progress: 45, dueDate: '2026-09-01' },
-  { id: 'AUDIT-103', company: 'BioHealth Solutions', client: 'Jane Goodall', auditor: 'Christian Wolff', rulebook: 'HIPAA', status: 'Pending Review', progress: 95, dueDate: '2026-07-30' },
-  { id: 'AUDIT-104', company: 'Nova Logistics Corp', client: 'Tony Stark', auditor: 'Lisbeth Salander', rulebook: 'ISO 27001', status: 'Completed', progress: 100, dueDate: '2026-06-30' },
-  { id: 'AUDIT-105', company: 'Quantum Retail', client: 'Bruce Wayne', auditor: 'Christian Wolff', rulebook: 'PCI DSS', status: 'In Progress', progress: 20, dueDate: '2026-10-10' },
-  { id: 'AUDIT-106', company: 'Aether Technologies', client: 'Sarah Connor', auditor: 'Dr. Evelyn Foster', rulebook: 'ISO 27001', status: 'In Progress', progress: 40, dueDate: '2026-09-15' },
-  { id: 'AUDIT-107', company: 'Aether Technologies', client: 'Sarah Connor', auditor: 'Dr. Evelyn Foster', rulebook: 'SEBI CSCRF', status: 'Completed', progress: 100, dueDate: '2026-06-10' },
-  { id: 'AUDIT-108', company: 'Apex Financial Services', client: 'Marcus Aurelius', auditor: 'Christian Wolff', rulebook: 'SEBI CSCRF', status: 'Completed', progress: 100, dueDate: '2026-07-01' },
-  { id: 'AUDIT-109', company: 'Apex Financial Services', client: 'Marcus Aurelius', auditor: 'Christian Wolff', rulebook: 'RBI Cyber Security', status: 'Pending Review', progress: 90, dueDate: '2026-08-20' },
-  { id: 'AUDIT-110', company: 'Nova Logistics Corp', client: 'Tony Stark', auditor: 'Lisbeth Salander', rulebook: 'PCI DSS', status: 'In Progress', progress: 55, dueDate: '2026-11-05' },
-  { id: 'AUDIT-111', company: 'Nova Logistics Corp', client: 'Tony Stark', auditor: 'Lisbeth Salander', rulebook: 'Custom Audit', status: 'In Progress', progress: 10, dueDate: '2026-12-15' },
-  { id: 'AUDIT-112', company: 'Quantum Retail', client: 'Bruce Wayne', auditor: 'Christian Wolff', rulebook: 'HIPAA', status: 'Pending Review', progress: 85, dueDate: '2026-09-25' },
-  { id: 'AUDIT-113', company: 'BioHealth Solutions', client: 'Jane Goodall', auditor: 'Christian Wolff', rulebook: 'ISO 27001', status: 'In Progress', progress: 30, dueDate: '2026-10-30' },
-];
-
-const initialRulebook = [
-  { id: 'CSCRF-GV-001', name: 'Organizational Governance Strategy', domain: 'Govern (GV)', standard: 'CSCRF GV-1.1', status: 'Active', description: 'Establish and maintain a cybersecurity governance framework integrated with risk assessment guidelines.', version: 'v1.0.2', lastUpdated: '2026-06-12' },
-  { id: 'CSCRF-ID-001', name: 'Asset Inventory & Classification', domain: 'Identify (ID)', standard: 'CSCRF ID-1.2', status: 'Active', description: 'Maintain a real-time catalog of all network services, endpoints, data assets, and software components.', version: 'v1.1.0', lastUpdated: '2026-05-24' },
-  { id: 'CSCRF-PR-001', name: 'Identity & Access Controls', domain: 'Protect (PR)', standard: 'CSCRF PR-2.1', status: 'Active', description: 'Enforce multi-factor authentication (MFA) and granular role-based authorization for administrative layers.', version: 'v2.0.1', lastUpdated: '2026-07-01' },
-  { id: 'CSCRF-DE-001', name: 'Continuous Monitoring Telemetry', domain: 'Detect (DE)', standard: 'CSCRF DE-3.4', status: 'Active', description: 'Deploy security event monitoring log aggregates to detect malicious operational behaviors instantly.', version: 'v1.0.4', lastUpdated: '2026-06-30' },
-  { id: 'CSCRF-RS-001', name: 'Incident Containment Plan', domain: 'Respond (RS)', standard: 'CSCRF RS-4.2', status: 'Active', description: 'Execute standardized procedures to contain network security incidents and mitigate impact.', version: 'v2.1.0', lastUpdated: '2026-07-08' },
-  { id: 'CSCRF-RC-001', name: 'Disaster Recovery Operations', domain: 'Recover (RC)', standard: 'CSCRF RC-5.1', status: 'Active', description: 'Conduct automated database recovery procedures and back up configurations to air-gapped vaults.', version: 'v1.0.0', lastUpdated: '2026-04-15' },
-];
-
-const initialActivities = [
-  { id: 'ACT-001', user: 'System', type: 'System', message: 'Automated compliance score recalculation completed successfully.', timestamp: '2026-07-09T14:45:00Z' },
-  { id: 'ACT-002', user: 'Admin User', type: 'Audit', message: 'Assigned audit AUDIT-103 to auditor Christian Wolff.', timestamp: '2026-07-09T12:30:00Z' },
-  { id: 'ACT-003', user: 'Dr. Evelyn Foster', type: 'Document', message: 'Uploaded CSCRF PR Evidence file: "Aether_Access_Review_Q2.pdf".', timestamp: '2026-07-09T10:15:00Z' },
-  { id: 'ACT-004', user: 'Admin User', type: 'Company', message: 'Registered new company Apex Financial Services.', timestamp: '2026-07-08T16:20:00Z' },
-  { id: 'ACT-005', user: 'System', type: 'Security', message: 'Successful login detected for user admin@cyberaries.com from IP 192.168.1.42.', timestamp: '2026-07-08T09:00:00Z' },
-  { id: 'ACT-006', user: 'Christian Wolff', type: 'Audit', message: 'Marked audit AUDIT-104 (Nova Logistics Corp) as Completed.', timestamp: '2026-07-07T17:45:00Z' },
-];
-
 export const AppProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(() => {
-    const saved = localStorage.getItem('cyberaries_user');
-    return saved ? JSON.parse(saved) : null;
+    try {
+      const saved = localStorage.getItem('cyberaries_user');
+      const token = localStorage.getItem('cyberaries_token');
+      if (!saved || !token) return null;
+      const parsed = JSON.parse(saved);
+      if (String(parsed?.role || '').toLowerCase() !== 'admin') return null;
+      return parsed;
+    } catch {
+      return null;
+    }
   });
 
   const [companies, setCompanies] = useState([]);
   const [clients, setClients] = useState([]);
   const [auditors, setAuditors] = useState([]);
-
-  const [audits, setAudits] = useState(() => {
-    const saved = localStorage.getItem('cyberaries_audits');
-    return saved ? JSON.parse(saved) : initialAudits;
-  });
-
-  const [rulebook, setRulebook] = useState(() => {
-    const saved = localStorage.getItem('cyberaries_rulebook');
-    return saved ? JSON.parse(saved) : initialRulebook;
-  });
+  const [audits, setAudits] = useState([]);
+  const [auditControls, setAuditControls] = useState({});
+  const [rulebook, setRulebook] = useState([]);
 
   const [activities, setActivities] = useState(() => {
-    const saved = localStorage.getItem('cyberaries_activities');
-    return saved ? JSON.parse(saved) : initialActivities;
+    try {
+      const saved = localStorage.getItem('cyberaries_activities');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
   });
 
   const [settings, setSettings] = useState(() => {
-    const saved = localStorage.getItem('cyberaries_settings');
-    return saved ? JSON.parse(saved) : {
+    try {
+      const saved = localStorage.getItem('cyberaries_settings');
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore malformed local settings
+    }
+    return {
       general: {
         platformName: 'CyberAries',
         tagline: 'Cybersecurity Compliance Management Platform',
         timezone: 'UTC/GMT +5:30',
         dateFormat: 'YYYY-MM-DD',
-        sessionTimeout: '60 minutes',
+        sessionTimeout: '30 minutes',
       },
-      profile: {
-        fullName: 'Admin User',
-        email: 'admin@cyberaries.com',
-        phone: '+1 (555) 019-2834',
-        role: 'Admin',
-      },
-      smtp: {
-        server: 'smtp.cyberaries.com',
-        port: '587',
-        username: 'alerts@cyberaries.com',
-        ssl: true,
-      }
     };
   });
 
-  // Track if backend is reachable
   const [backendConnected, setBackendConnected] = useState(false);
+  const [loadingData, setLoadingData] = useState(false);
 
-  // ─── Helper: Map backend company response to frontend shape ───
+  // Clean up any legacy mock localStorage caches from earlier versions
+  useEffect(() => {
+    [
+      'cyberaries_companies',
+      'cyberaries_clients',
+      'cyberaries_auditors',
+      'cyberaries_audits',
+      'cyberaries_rulebook',
+      'cyberaries_framework_rules',
+      'cyberaries_registered_admin',
+    ].forEach((k) => localStorage.removeItem(k));
+  }, []);
+
+  // ─── Helpers: Map backend payloads to frontend shapes ──────────
+  const assignDisplayIds = (items, prefix) => {
+    const ordered = [...items].sort((a, b) => {
+      const tA = new Date(a.createdAtRaw || a.createdDate || 0).getTime();
+      const tB = new Date(b.createdAtRaw || b.createdDate || 0).getTime();
+      if (tA !== tB) return tA - tB;
+      return String(a.id).localeCompare(String(b.id));
+    });
+    const codeMap = new Map();
+    ordered.forEach((item, idx) => {
+      codeMap.set(item.id, `${prefix}-${String(idx + 1).padStart(3, '0')}`);
+    });
+    return items.map((item) => ({ ...item, displayId: codeMap.get(item.id) }));
+  };
+
   const mapCompanyFromDb = (dbCompany) => ({
     id: dbCompany.id,
     name: dbCompany.company_name,
     registrationNumber: dbCompany.registration_no,
-    industry: dbCompany.industry || '',
-    complianceScore: dbCompany.complianceScore ?? 100,
-    status: dbCompany.status || 'Active',
-    auditsCount: dbCompany.auditsCount ?? 0,
-    createdDate: dbCompany.created_at ? new Date(dbCompany.created_at).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+    createdAtRaw: dbCompany.created_at || '',
+    createdDate: dbCompany.created_at
+      ? new Date(dbCompany.created_at).toISOString().split('T')[0]
+      : '',
   });
 
-  // ─── Helper: Map backend user response to frontend client shape ───
   const mapUserToClient = (dbUser, companiesList) => {
-    const company = companiesList.find(c => c.id === dbUser.company_id);
+    const company = companiesList.find((c) => c.id === dbUser.company_id);
     return {
       id: dbUser.id,
       name: dbUser.name,
       email: dbUser.email,
       username: dbUser.username,
       role: dbUser.role,
-      company: company?.name || '',
-      company_id: dbUser.company_id,
-      status: 'Active',
-      auditPhase: 'Initial Assessment',
-      createdDate: dbUser.created_at ? new Date(dbUser.created_at).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+      company: company?.name || 'Unassigned',
+      company_id: dbUser.company_id || null,
+      createdAtRaw: dbUser.created_at || '',
+      createdDate: dbUser.created_at
+        ? new Date(dbUser.created_at).toISOString().split('T')[0]
+        : '',
     };
   };
 
-  // ─── Helper: Map backend user response to frontend auditor shape ───
+  const mapControlFromDb = (dbControl) => {
+    const rules = dbControl.framework_rules || [];
+    return {
+      id: dbControl.id,
+      controlCode: dbControl.control_id || '',
+      frameworkRules: rules.join(', '),
+      frameworkRulesList: rules,
+      controlDomain: dbControl.control_domain || '',
+      frameworkType: dbControl.audit_type || '',
+      frameworkCategory: dbControl.audit_category || '',
+      frameworkSubcategory: dbControl.audit_subcategory || '',
+      description: dbControl.control_desc || '',
+      primaryDocuments: dbControl.primary_evidence || [],
+      secondaryDocuments: dbControl.secondary_evidence || [],
+      lastUpdated: dbControl.created_at || '',
+    };
+  };
+
   const mapUserToAuditor = (dbUser) => ({
     id: dbUser.id,
     name: dbUser.name,
     email: dbUser.email,
     username: dbUser.username,
     role: dbUser.role,
-    status: 'Active',
-    assignments: 0,
-    createdDate: dbUser.created_at ? new Date(dbUser.created_at).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+    company_id: dbUser.company_id || null,
+    companyId: dbUser.company_id || null,
+    createdAtRaw: dbUser.created_at || '',
+    createdDate: dbUser.created_at
+      ? new Date(dbUser.created_at).toISOString().split('T')[0]
+      : '',
   });
 
-  // ─── Fetch Companies & Users from Backend on Mount ────────────
+  const mapAuditFromDb = (dbAudit, companiesList, auditorsList) => {
+    const cid = dbAudit.companyID || dbAudit.company_id;
+    const company = companiesList.find((c) => c.id === cid) || {};
+    const auditorNames = (dbAudit.assigned_auditors || [])
+      .map((id) => {
+        const auditor = auditorsList.find((a) => a.id === id);
+        return auditor ? auditor.name : null;
+      })
+      .filter(Boolean);
+
+    return {
+      id: dbAudit.id,
+      company: company.name || cid || 'Unknown Company',
+      companyId: cid,
+      framework: dbAudit.audit_type,
+      category: dbAudit.audit_category || '',
+      subcategory: dbAudit.audit_subcategory || '',
+      auditName: dbAudit.audit_name,
+      auditors: auditorNames,
+      auditor: auditorNames[0] || 'Unassigned',
+      assigned_auditors: dbAudit.assigned_auditors || [],
+      targetFY: dbAudit.target_fy,
+      status: dbAudit.status || 'Pending',
+      createdAtRaw: dbAudit.created_at || '',
+      createdDate: dbAudit.created_at
+        ? new Date(dbAudit.created_at).toISOString().split('T')[0]
+        : '',
+    };
+  };
+
+  const clearProtectedState = useCallback(() => {
+    setCompanies([]);
+    setClients([]);
+    setAuditors([]);
+    setAudits([]);
+    setAuditControls({});
+    setRulebook([]);
+    setBackendConnected(false);
+  }, []);
+
+  // ─── Fetch Live Data from Backend (Authenticated Admin Only) ───
   const fetchDataFromBackend = useCallback(async () => {
+    const token = localStorage.getItem('cyberaries_token');
+    if (!token) {
+      clearProtectedState();
+      return;
+    }
+
+    setLoadingData(true);
     try {
-      // Test backend connectivity first
       await api.testDbConnection();
       setBackendConnected(true);
 
-      // Fetch companies
-      const dbCompanies = await api.getCompanies();
-      if (dbCompanies && dbCompanies.length > 0) {
-        const mapped = dbCompanies.map(mapCompanyFromDb);
-        setCompanies(mapped);
-      }
+      const [dbCompanies, dbUsers, dbControls, dbAudits] = await Promise.all([
+        api.getCompanies(),
+        api.getUsers(),
+        api.getControls(),
+        api.getAuditFrameworks(),
+      ]);
 
-      // Fetch users and split into clients / auditors
-      const dbUsers = await api.getUsers();
-      if (dbUsers && dbUsers.length > 0) {
-        // We need companies list for name lookup
-        const companiesForLookup = dbCompanies && dbCompanies.length > 0
-          ? dbCompanies.map(mapCompanyFromDb)
-          : companies;
+      const mappedCompanies = assignDisplayIds(
+        (dbCompanies || []).map(mapCompanyFromDb),
+        'CMP'
+      );
+      setCompanies(mappedCompanies);
 
-        const dbClients = dbUsers.filter(u => u.role === 'client');
-        const dbAuditors = dbUsers.filter(u => u.role === 'auditor');
+      const usersList = dbUsers || [];
+      const mappedClients = assignDisplayIds(
+        usersList
+          .filter((u) => String(u.role).toLowerCase() === 'client')
+          .map((u) => mapUserToClient(u, mappedCompanies)),
+        'CL'
+      );
+      const mappedAuditors = assignDisplayIds(
+        usersList
+          .filter((u) => String(u.role).toLowerCase() === 'auditor')
+          .map(mapUserToAuditor),
+        'AUD'
+      );
 
-        if (dbClients.length > 0) {
-          setClients(dbClients.map(u => mapUserToClient(u, companiesForLookup)));
-        }
-        if (dbAuditors.length > 0) {
-          setAuditors(dbAuditors.map(u => mapUserToAuditor(u)));
-        }
-      }
+      setClients(mappedClients);
+      setAuditors(mappedAuditors);
 
-      console.log('[CyberAries] Backend connected — data loaded from PostgreSQL.');
+      const mappedControls = (dbControls || []).map(mapControlFromDb);
+      setRulebook(mappedControls);
+
+      const mappedAudits = assignDisplayIds(
+        (dbAudits || []).map((a) =>
+          mapAuditFromDb(a, mappedCompanies, mappedAuditors)
+        ),
+        'AF'
+      );
+      setAudits(mappedAudits);
     } catch (err) {
       setBackendConnected(false);
-      console.warn('[CyberAries] Backend unreachable — using local/dummy data.', err.message);
+      console.error('[CyberAries] Failed to fetch admin data:', err?.response?.data?.detail || err.message);
+    } finally {
+      setLoadingData(false);
     }
-  }, []);
+  }, [clearProtectedState]);
 
   useEffect(() => {
-    fetchDataFromBackend();
-  }, [fetchDataFromBackend]);
+    if (currentUser && localStorage.getItem('cyberaries_token')) {
+      fetchDataFromBackend();
+    } else {
+      clearProtectedState();
+    }
+  }, [currentUser?.id, fetchDataFromBackend, clearProtectedState]);
 
-  // Sync to LocalStorage
+  // Handle global 401 session expiration
   useEffect(() => {
-    localStorage.setItem('cyberaries_companies', JSON.stringify(companies));
-  }, [companies]);
-
-  useEffect(() => {
-    localStorage.setItem('cyberaries_clients', JSON.stringify(clients));
-  }, [clients]);
-
-  useEffect(() => {
-    localStorage.setItem('cyberaries_auditors', JSON.stringify(auditors));
-  }, [auditors]);
-
-  useEffect(() => {
-    localStorage.setItem('cyberaries_audits', JSON.stringify(audits));
-  }, [audits]);
-
-  useEffect(() => {
-    localStorage.setItem('cyberaries_rulebook', JSON.stringify(rulebook));
-  }, [rulebook]);
+    const handleExpired = () => {
+      setCurrentUser(null);
+      clearProtectedState();
+    };
+    window.addEventListener('admin_session_expired', handleExpired);
+    return () => window.removeEventListener('admin_session_expired', handleExpired);
+  }, [clearProtectedState]);
 
   useEffect(() => {
     localStorage.setItem('cyberaries_activities', JSON.stringify(activities));
@@ -209,314 +268,538 @@ export const AppProvider = ({ children }) => {
     localStorage.setItem('cyberaries_settings', JSON.stringify(settings));
   }, [settings]);
 
-  // Actions
+  const actorName = currentUser?.name || currentUser?.username || 'Admin';
+
   const logActivity = (user, type, message) => {
     const newActivity = {
       id: `ACT-${Date.now()}`,
-      user,
+      user: user || actorName,
       type,
       message,
       timestamp: new Date().toISOString(),
     };
-    setActivities(prev => [newActivity, ...prev]);
+    setActivities((prev) => [newActivity, ...prev].slice(0, 200));
   };
 
+  // ─── Company Actions ──────────────────────────────────────────
   const addCompany = async (company) => {
-    try {
-      // Send to backend — backend generates the ID
-      const created = await api.createCompany({
-        company_name: company.name,
-        registration_no: company.registrationNumber,
-      });
-      const mapped = mapCompanyFromDb(created);
-      // Merge frontend-only fields (industry, status, etc.)
-      mapped.industry = company.industry || '';
-      mapped.status = 'Active';
-      setCompanies(prev => [...prev, mapped]);
-      logActivity(currentUser?.fullName || 'Admin', 'Company', `Added new company: ${company.name}`);
-    } catch (err) {
-      console.error('[CyberAries] Failed to create company:', err.response?.data?.detail || err.message);
-      alert(`Failed to create company: ${err.response?.data?.detail || err.message}`);
-    }
+    const created = await api.createCompany({
+      company_name: company.name,
+      registration_no: company.registrationNumber,
+    });
+    const mapped = mapCompanyFromDb(created);
+    setCompanies((prev) => assignDisplayIds([...prev, mapped], 'CMP'));
+    logActivity(actorName, 'Company', `Added new company: ${mapped.name}`);
+    return mapped;
   };
 
   const updateCompany = async (updatedCompany) => {
-    try {
-      await api.updateCompany(updatedCompany.id, {
-        company_name: updatedCompany.name,
-        registration_no: updatedCompany.registrationNumber,
-      });
-      setCompanies(prev => prev.map(c => c.id === updatedCompany.id ? { ...c, ...updatedCompany } : c));
-      logActivity(currentUser?.fullName || 'Admin', 'Company', `Updated company parameters for: ${updatedCompany.name}`);
-    } catch (err) {
-      console.error('[CyberAries] Failed to update company:', err.response?.data?.detail || err.message);
-      alert(`Failed to update company: ${err.response?.data?.detail || err.message}`);
-    }
+    const updated = await api.updateCompany(updatedCompany.id, {
+      company_name: updatedCompany.name,
+      registration_no: updatedCompany.registrationNumber,
+    });
+    const mapped = mapCompanyFromDb(updated);
+    setCompanies((prev) =>
+      assignDisplayIds(
+        prev.map((c) => (c.id === mapped.id ? mapped : c)),
+        'CMP'
+      )
+    );
+    await fetchDataFromBackend();
+    logActivity(actorName, 'Company', `Updated company: ${mapped.name}`);
+    return mapped;
   };
 
+  const deleteCompany = async (companyId) => {
+    await api.deleteCompany(companyId);
+    setCompanies((prev) => assignDisplayIds(prev.filter((c) => c.id !== companyId), 'CMP'));
+    logActivity(actorName, 'Company', `Deleted company ${companyId}`);
+  };
+
+  // ─── User Actions (Clients & Auditors) ────────────────────────
   const addClient = async (client) => {
-    try {
-      // Find company_id from company name
-      const company = companies.find(c => c.name === client.company);
-      const created = await api.createUser({
-        name: client.name,
-        email: client.email,
-        username: client.username,
-        password: client.password,
-        role: 'client',
-        company_id: company?.id || null,
-      });
-      const mapped = mapUserToClient(created, companies);
-      mapped.company = client.company; // preserve company name from form
-      setClients(prev => [...prev, mapped]);
-      logActivity(currentUser?.fullName || 'Admin', 'Client', `Added new client: ${client.name} for ${client.company}`);
-    } catch (err) {
-      console.error('[CyberAries] Failed to create client:', err.response?.data?.detail || err.message);
-      alert(`Failed to create client: ${err.response?.data?.detail || err.message}`);
-    }
+    const company = companies.find((c) => c.id === client.companyId || c.name === client.company);
+    const created = await api.createUser({
+      name: client.name,
+      email: client.email,
+      username: client.username,
+      password: client.password,
+      role: 'client',
+      company_id: company?.id || null,
+    });
+    const mapped = mapUserToClient(created, companies);
+    setClients((prev) => assignDisplayIds([...prev, mapped], 'CL'));
+    logActivity(actorName, 'Client', `Added new client: ${mapped.name} (${mapped.company})`);
+    return mapped;
+  };
+
+  const reassignClientCompany = async (userId, companyId) => {
+    const updated = await api.reassignUserCompany(userId, companyId || null);
+    const mapped = mapUserToClient(updated, companies);
+    setClients((prev) =>
+      assignDisplayIds(
+        prev.map((c) => (c.id === mapped.id ? mapped : c)),
+        'CL'
+      )
+    );
+    logActivity(actorName, 'Client', `Reassigned company for client ${mapped.name}`);
+    return mapped;
+  };
+
+  const deleteUserAccount = async (userId, userLabel = userId) => {
+    await api.deleteUser(userId);
+    setClients((prev) => assignDisplayIds(prev.filter((c) => c.id !== userId), 'CL'));
+    setAuditors((prev) => assignDisplayIds(prev.filter((a) => a.id !== userId), 'AUD'));
+    logActivity(actorName, 'Security', `Deleted user account: ${userLabel}`);
   };
 
   const addAuditor = async (auditor) => {
-    try {
-      const created = await api.createUser({
-        name: auditor.name,
-        email: auditor.email,
-        username: auditor.username,
-        password: auditor.password,
-        role: 'auditor',
-        company_id: null,
-      });
-      const mapped = mapUserToAuditor(created);
-      setAuditors(prev => [...prev, mapped]);
-      logActivity(currentUser?.fullName || 'Admin', 'Auditor', `Registered new auditor: ${auditor.name}`);
-    } catch (err) {
-      console.error('[CyberAries] Failed to create auditor:', err.response?.data?.detail || err.message);
-      alert(`Failed to create auditor: ${err.response?.data?.detail || err.message}`);
-    }
-  };
-
-  const addAudit = (audit) => {
-    const id = `AUDIT-${100 + audits.length + 1}`;
-    const newAudit = {
-      id,
-      progress: 0,
-      status: 'In Progress',
-      ...audit,
-    };
-    setAudits(prev => [...prev, newAudit]);
-
-    // Update companies
-    setCompanies(prev => prev.map(c => {
-      if (c.name === audit.company) {
-        return { ...c, auditsCount: c.auditsCount + 1 };
-      }
-      return c;
-    }));
-
-    // Update auditors
-    setAuditors(prev => prev.map(a => {
-      if (a.name === audit.auditor) {
-        return { ...a, assignments: a.assignments + 1 };
-      }
-      return a;
-    }));
-
-    logActivity(currentUser?.fullName || 'Admin', 'Audit', `Created new audit ${id} for ${audit.company}`);
-  };
-
-  const updateAudit = (updatedAudit) => {
-    setAudits(prev => prev.map(a => {
-      if (a.id === updatedAudit.id) {
-        return { ...a, ...updatedAudit };
-      }
-      return a;
-    }));
-    logActivity(currentUser?.fullName || 'Admin', 'Audit', `Updated details for audit ${updatedAudit.id}`);
-  };
-
-  const deleteAudit = (auditId) => {
-    let companyName = '';
-    let auditorName = '';
-    setAudits(prev => {
-      const audit = prev.find(a => a.id === auditId);
-      if (audit) {
-        companyName = audit.company;
-        auditorName = audit.auditor;
-      }
-      return prev.filter(a => a.id !== auditId);
+    const created = await api.createUser({
+      name: auditor.name,
+      email: auditor.email,
+      username: auditor.username,
+      password: auditor.password,
+      role: 'auditor',
+      company_id: null,
     });
+    const mapped = mapUserToAuditor(created);
+    setAuditors((prev) => assignDisplayIds([...prev, mapped], 'AUD'));
+    logActivity(actorName, 'Auditor', `Registered new auditor: ${mapped.name}`);
+    return mapped;
+  };
 
-    if (companyName) {
-      setCompanies(prev => prev.map(c => {
-        if (c.name === companyName) {
-          return { ...c, auditsCount: Math.max(0, c.auditsCount - 1) };
-        }
-        return c;
-      }));
+  // ─── Audit Framework Actions ──────────────────────────────────
+  const addAudit = async (auditData) => {
+    const company = companies.find(
+      (c) => c.id === auditData.companyId || c.name === auditData.company
+    );
+    if (!company) throw new Error('Selected company not found in database.');
+
+    const auditorIds = (auditData.auditors || [])
+      .map((nameOrId) => {
+        const auditor = auditors.find((a) => a.id === nameOrId || a.name === nameOrId);
+        return auditor ? auditor.id : null;
+      })
+      .filter(Boolean);
+
+    const payload = {
+      audit_type: auditData.framework,
+      audit_category: auditData.category || '',
+      audit_subcategory: auditData.subcategory || '',
+      audit_name: auditData.auditName,
+      target_fy: auditData.targetFY,
+      status: auditData.status || 'Pending',
+      companyID: company.id,
+      assigned_auditors: auditorIds,
+    };
+
+    const created = await api.createAuditFramework(payload);
+    const mapped = mapAuditFromDb(created, companies, auditors);
+    setAudits((prev) => assignDisplayIds([...prev, mapped], 'AF'));
+    logActivity(actorName, 'Audit', `Created new audit ${mapped.auditName || mapped.id} for ${company.name}`);
+    return mapped;
+  };
+
+  const updateAudit = async (auditData) => {
+    const company = companies.find(
+      (c) => c.id === auditData.companyId || c.name === auditData.company
+    );
+
+    const auditorIds = (auditData.auditors || [])
+      .map((nameOrId) => {
+        const auditor = auditors.find((a) => a.id === nameOrId || a.name === nameOrId);
+        return auditor ? auditor.id : null;
+      })
+      .filter(Boolean);
+
+    const payload = {
+      audit_type: auditData.framework,
+      audit_category: auditData.category || '',
+      audit_subcategory: auditData.subcategory || '',
+      audit_name: auditData.auditName,
+      target_fy: auditData.targetFY,
+      assigned_auditors: auditorIds,
+    };
+    if (company?.id) {
+      payload.companyID = company.id;
     }
 
-    if (auditorName) {
-      setAuditors(prev => prev.map(a => {
-        if (a.name === auditorName) {
-          return { ...a, assignments: Math.max(0, a.assignments - 1) };
-        }
-        return a;
-      }));
+    const updated = await api.updateAuditFramework(auditData.id, payload);
+    const mapped = mapAuditFromDb(updated, companies, auditors);
+    setAudits((prev) =>
+      assignDisplayIds(
+        prev.map((a) => (a.id === auditData.id ? mapped : a)),
+        'AF'
+      )
+    );
+    // Keep cached control assignments in sync when framework auditors change
+    if (auditControls[auditData.id]) {
+      fetchAuditControls(auditData.id).catch(() => {});
     }
+    logActivity(actorName, 'Audit', `Updated details for audit ${auditData.displayId || auditData.auditName || auditData.id}`);
+    return mapped;
+  };
 
-    logActivity(currentUser?.fullName || 'Admin', 'Audit', `Deleted audit ${auditId}`);
+  const deleteAudit = async (auditId) => {
+    await api.deleteAuditFramework(auditId);
+    setAudits((prev) => assignDisplayIds(prev.filter((a) => a.id !== auditId), 'AF'));
+    setAuditControls((prev) => {
+      const next = { ...prev };
+      delete next[auditId];
+      return next;
+    });
+    logActivity(actorName, 'Audit', `Deleted audit ${auditId}`);
   };
 
   const updateSettings = (section, data) => {
-    setSettings(prev => ({
+    setSettings((prev) => ({
       ...prev,
       [section]: {
         ...prev[section],
         ...data,
-      }
+      },
     }));
-    logActivity(currentUser?.fullName || 'Admin', 'Settings', `Updated system settings in ${section} section.`);
+    logActivity(actorName, 'Settings', `Updated ${section} preferences.`);
   };
 
-  const registerAdmin = (adminData) => {
-    localStorage.setItem('cyberaries_registered_admin', JSON.stringify(adminData));
-    logActivity('Registration', 'Security', `Registered new administrator account: ${adminData.username}`);
-  };
-
+  // ─── Authentication Actions ───────────────────────────────────
   const loginAdmin = async (username, password) => {
     try {
       const response = await api.login(username, password);
-      
+      const roleVal = String(response?.user?.role || '').toLowerCase();
+      if (roleVal !== 'admin') {
+        return {
+          success: false,
+          error: 'Access denied. Administrator role is required for this portal.',
+        };
+      }
+
       const userData = {
         ...response.user,
-        token: response.access_token,
-        mustChangePassword: response.must_change_password
+        mustChangePassword: response.must_change_password,
       };
 
-      setCurrentUser(userData);
-      localStorage.setItem('cyberaries_user', JSON.stringify(userData));
       localStorage.setItem('cyberaries_token', response.access_token);
-      logActivity(userData.name, 'Security', 'User logged in successfully via Backend API.');
-      
+      localStorage.setItem('cyberaries_user', JSON.stringify(userData));
+      setCurrentUser(userData);
+      logActivity(userData.name || userData.username, 'Security', 'Admin signed in.');
+
       return { success: true, mustChangePassword: response.must_change_password };
     } catch (err) {
-      console.error('[CyberAries] Login failed:', err.response?.data?.detail || err.message);
-      return { success: false, error: err.response?.data?.detail || 'Invalid credentials' };
+      return {
+        success: false,
+        error: err.response?.data?.detail || 'Invalid credentials',
+      };
     }
+  };
+
+  const updateCurrentUserProfile = (updatedUser) => {
+    const merged = { ...currentUser, ...updatedUser };
+    setCurrentUser(merged);
+    localStorage.setItem('cyberaries_user', JSON.stringify(merged));
   };
 
   const logout = () => {
     if (currentUser) {
-      logActivity(currentUser.fullName, 'Security', 'User logged out.');
+      logActivity(actorName, 'Security', 'Admin logged out.');
     }
-    setCurrentUser(null);
     localStorage.removeItem('cyberaries_user');
     localStorage.removeItem('cyberaries_token');
+    setCurrentUser(null);
+    clearProtectedState();
   };
 
-  const addControl = (control) => {
-    const newControl = {
-      status: 'Active',
-      version: 'v1.0.0',
-      lastUpdated: new Date().toISOString().split('T')[0],
-      ...control,
+  const uploadFramework = async (file) => {
+    const result = await api.uploadControlsExcel(file);
+    await fetchDataFromBackend();
+    logActivity(
+      actorName,
+      'Framework',
+      `Uploaded framework file "${file.name}" — ${result.inserted} inserted, ${result.updated} updated.`
+    );
+    return result;
+  };
+
+  const assignClientToAuditor = async (auditorIdentifier, companyIdentifier) => {
+    const auditor = auditors.find(
+      (a) =>
+        a.id === auditorIdentifier ||
+        a.name === auditorIdentifier ||
+        (typeof auditorIdentifier === 'object' &&
+          (a.id === auditorIdentifier?.id || a.name === auditorIdentifier?.name))
+    );
+    const company = companies.find(
+      (c) =>
+        c.id === companyIdentifier ||
+        c.name === companyIdentifier ||
+        (typeof companyIdentifier === 'object' &&
+          (c.id === companyIdentifier?.id || c.name === companyIdentifier?.name))
+    );
+
+    if (!auditor || !company) {
+      throw new Error('Auditor or Company not found for assignment.');
+    }
+
+    await api.reassignUserCompany(auditor.id, company.id);
+
+    const companyFrameworks = await api.getAuditFrameworks();
+    const matchingFws = companyFrameworks.filter(
+      (fw) => fw.companyID === company.id || fw.company_id === company.id
+    );
+
+    await Promise.all(
+      matchingFws.map(async (fw) => {
+        const currentAuditors = Array.isArray(fw.assigned_auditors) ? [...fw.assigned_auditors] : [];
+        if (!currentAuditors.includes(auditor.id)) {
+          currentAuditors.push(auditor.id);
+          await api.updateAuditFramework(fw.id, { assigned_auditors: currentAuditors });
+        }
+      })
+    );
+
+    await fetchDataFromBackend();
+    logActivity(actorName, 'Auditor', `Assigned company ${company.name} to auditor ${auditor.name}`);
+  };
+
+  const removeClientFromAuditor = async (auditorIdentifier, companyIdentifier) => {
+    const auditor = auditors.find(
+      (a) =>
+        a.id === auditorIdentifier ||
+        a.name === auditorIdentifier ||
+        (typeof auditorIdentifier === 'object' &&
+          (a.id === auditorIdentifier?.id || a.name === auditorIdentifier?.name))
+    );
+    const company = companies.find(
+      (c) =>
+        c.id === companyIdentifier ||
+        c.name === companyIdentifier ||
+        (typeof companyIdentifier === 'object' &&
+          (c.id === companyIdentifier?.id || c.name === companyIdentifier?.name))
+    );
+
+    if (!auditor || !company) {
+      throw new Error('Auditor or Company not found for removal.');
+    }
+
+    if (auditor.company_id === company.id) {
+      await api.reassignUserCompany(auditor.id, null);
+    }
+
+    const companyFrameworks = await api.getAuditFrameworks();
+    const matchingFws = companyFrameworks.filter(
+      (fw) => fw.companyID === company.id || fw.company_id === company.id
+    );
+
+    await Promise.all(
+      matchingFws.map(async (fw) => {
+        const currentAuditors = Array.isArray(fw.assigned_auditors) ? [...fw.assigned_auditors] : [];
+        if (currentAuditors.includes(auditor.id)) {
+          const updatedAuditors = currentAuditors.filter((id) => id !== auditor.id);
+          await api.updateAuditFramework(fw.id, { assigned_auditors: updatedAuditors });
+        }
+      })
+    );
+
+    await fetchDataFromBackend();
+    logActivity(actorName, 'Auditor', `Removed company ${company.name} from auditor ${auditor.name}`);
+  };
+
+  // ─── Audit Control Actions ────────────────────────────────────
+  const mapAuditControlFromDb = (ac) => {
+    const ctrl = ac.control || {};
+    let assignedAuditorName = 'Unassigned';
+    if (ac.assigned_to) {
+      const auditor = auditors.find((a) => a.id === ac.assigned_to);
+      assignedAuditorName = auditor ? auditor.name : 'Unknown Auditor';
+    }
+    return {
+      id: ac.id,
+      controlId: ctrl.framework_rules || [],
+      controlCode: ctrl.control_id || '',
+      description: ctrl.control_desc || '',
+      domain: ctrl.control_domain || '',
+      category: ctrl.audit_category || '',
+      subcategory: ctrl.audit_subcategory || '',
+      framework: ctrl.audit_type || '',
+      primaryDocuments: ctrl.primary_evidence || [],
+      secondaryDocuments: ctrl.secondary_evidence || [],
+      assignedAuditorId: ac.assigned_to || null,
+      assignedAuditor: assignedAuditorName,
+      status: ac.assigned_to ? 'Assigned' : ac.status || 'Unassigned',
+      complianceStatus: ac.compliance_status || null,
+      auditId: ac.framework_id,
+      createdAt: ctrl.created_at || ac.created_at || null,
     };
-    setRulebook(prev => [...prev, newControl]);
-    logActivity(currentUser?.fullName || 'Admin', 'Settings', `Added new CSCRF control: ${control.id} (${control.name})`);
   };
 
-  const assignAuditToClient = (companyName, clientName, frameworkName, auditorName) => {
-    const exists = audits.some(a => a.company === companyName && a.rulebook === frameworkName);
-    if (exists) return;
-    const newAudit = {
-      id: `AUDIT-${Date.now()}`,
-      company: companyName,
-      client: clientName,
-      auditor: auditorName || 'Dr. Evelyn Foster',
-      rulebook: frameworkName,
-      status: 'In Progress',
-      progress: 0,
-      dueDate: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-    };
-    setAudits(prev => [...prev, newAudit]);
-    logActivity(currentUser?.fullName || 'Admin', 'Audit', `Assigned ${frameworkName} to client ${clientName}`);
+  const getAuditControls = (auditId) => {
+    if (auditControls[auditId] && Array.isArray(auditControls[auditId])) {
+      return auditControls[auditId];
+    }
+    return [];
   };
 
-  const removeAuditFromClient = (companyName, frameworkName) => {
-    setAudits(prev => prev.filter(a => !(a.company === companyName && a.rulebook === frameworkName)));
-    logActivity(currentUser?.fullName || 'Admin', 'Audit', `Removed ${frameworkName} from ${companyName}`);
+  const fetchAuditControls = async (auditId) => {
+    try {
+      const dbControls = await api.getAuditControlsByFramework(auditId);
+      if (dbControls && Array.isArray(dbControls)) {
+        const mapped = dbControls.map(mapAuditControlFromDb);
+        mapped.sort((a, b) => {
+          const timeA = new Date(a.createdAt || 0).getTime();
+          const timeB = new Date(b.createdAt || 0).getTime();
+          if (timeA !== timeB) return timeA - timeB;
+          const codeA = String(a.controlCode || a.id);
+          const codeB = String(b.controlCode || b.id);
+          return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
+        });
+        setAuditControls((prev) => ({ ...prev, [auditId]: mapped }));
+        return mapped;
+      }
+      return [];
+    } catch (err) {
+      console.error('[CyberAries] Failed to fetch audit controls:', err.response?.data?.detail || err.message);
+      return [];
+    }
   };
 
-  const manageAuditAssignments = (companyName, clientName, frameworkNames, auditorName) => {
-    setAudits(prev => {
-      const filtered = prev.filter(a => !(a.company === companyName && !frameworkNames.includes(a.rulebook)));
-      const existing = prev.filter(a => a.company === companyName).map(a => a.rulebook);
-      const toAdd = frameworkNames.filter(f => !existing.includes(f));
-      const newAudits = toAdd.map((f, idx) => ({
-        id: `AUDIT-${Date.now()}-${idx}`,
-        company: companyName,
-        client: clientName,
-        auditor: auditorName || 'Dr. Evelyn Foster',
-        rulebook: f,
-        status: 'In Progress',
-        progress: 0,
-        dueDate: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-      }));
-      return [...filtered, ...newAudits];
+  const assignControlsToAuditor = async (auditId, controlIds, auditorName) => {
+    let auditorId = null;
+    let newStatus = 'Pending';
+    let displayStatus = 'Unassigned';
+    let resolvedAuditorName = 'Unassigned';
+
+    if (auditorName && auditorName !== 'Unassigned') {
+      const auditor = auditors.find((a) => a.name === auditorName || a.id === auditorName);
+      if (!auditor) {
+        throw new Error(`Auditor "${auditorName}" not found.`);
+      }
+      auditorId = auditor.id;
+      newStatus = 'Assigned';
+      displayStatus = 'Assigned';
+      resolvedAuditorName = auditor.name;
+    }
+
+    await Promise.all(
+      controlIds.map((ctrlId) =>
+        api.updateAuditControl(ctrlId, {
+          assigned_to: auditorId,
+          status: newStatus,
+        })
+      )
+    );
+
+    setAuditControls((prev) => {
+      const currentList = prev[auditId] || [];
+      const updatedList = currentList.map((ctrl) => {
+        if (controlIds.includes(ctrl.id)) {
+          return {
+            ...ctrl,
+            assignedAuditor: resolvedAuditorName,
+            assignedAuditorId: auditorId,
+            status: displayStatus,
+          };
+        }
+        return ctrl;
+      });
+      return { ...prev, [auditId]: updatedList };
     });
-    logActivity(currentUser?.fullName || 'Admin', 'Audit', `Managed audits for ${companyName}`);
+
+    logActivity(
+      actorName,
+      'Audit Control',
+      `Assigned ${controlIds.length} control(s) in audit ${auditId} to ${resolvedAuditorName}`
+    );
   };
 
-  const assignClientToAuditor = (auditorName, companyName) => {
-    setAudits(prev => prev.map(a => {
-      if (a.company === companyName) {
-        return { ...a, auditor: auditorName };
-      }
-      return a;
-    }));
-    logActivity(currentUser?.fullName || 'Admin', 'Auditor', `Assigned company ${companyName} to auditor ${auditorName}`);
+  const reassignControlAuditor = async (auditId, controlId, newAuditorName) => {
+    await assignControlsToAuditor(auditId, [controlId], newAuditorName);
   };
 
-  const removeClientFromAuditor = (auditorName, companyName) => {
-    setAudits(prev => prev.map(a => {
-      if (a.company === companyName && a.auditor === auditorName) {
-        return { ...a, auditor: 'Dr. Evelyn Foster' }; // fallback
-      }
-      return a;
-    }));
-    logActivity(currentUser?.fullName || 'Admin', 'Auditor', `Removed company ${companyName} from auditor ${auditorName}`);
+  const syncAuditStatusLocal = useCallback((auditId, newStatus) => {
+    if (!auditId || !newStatus) return;
+    setAudits((prev) =>
+      prev.map((a) => (a.id === auditId ? { ...a, status: newStatus } : a))
+    );
+  }, []);
+
+  const getAuditControlMetrics = (auditId) => {
+    const list = getAuditControls(auditId);
+    const total = list.length;
+    const assigned = list.filter((c) => Boolean(c.assignedAuditorId)).length;
+    const unassigned = total - assigned;
+
+    const auditorSet = new Set(
+      list
+        .filter((c) => Boolean(c.assignedAuditorId))
+        .map((c) => {
+          const aud = auditors.find((a) => a.id === c.assignedAuditorId);
+          return aud ? aud.name : c.assignedAuditor;
+        })
+        .filter((name) => name && name !== 'Unassigned')
+    );
+
+    const auditorsCount = auditorSet.size;
+    const assignedAuditorsList = Array.from(auditorSet);
+    const progressPct = total > 0 ? Math.round((assigned / total) * 100) : 0;
+
+    let assignmentStatus = 'Unassigned';
+    if (unassigned === 0 && total > 0) {
+      assignmentStatus = 'Fully Assigned';
+    } else if (assigned > 0 && unassigned > 0) {
+      assignmentStatus = 'Partially Assigned';
+    }
+
+    return {
+      total,
+      assigned,
+      unassigned,
+      auditorsCount,
+      assignedAuditorsList,
+      progressPct,
+      assignmentStatus,
+    };
   };
 
   return (
-    <AppContext.Provider value={{
-      currentUser,
-      companies,
-      clients,
-      auditors,
-      audits,
-      rulebook,
-      activities,
-      settings,
-      backendConnected,
-      addCompany,
-      addClient,
-      addAuditor,
-      addAudit,
-      addControl,
-      updateSettings,
-      registerAdmin,
-      loginAdmin,
-      logout,
-      assignAuditToClient,
-      removeAuditFromClient,
-      manageAuditAssignments,
-      assignClientToAuditor,
-      removeClientFromAuditor,
-      updateAudit,
-      deleteAudit,
-      updateCompany,
-      fetchDataFromBackend
-    }}>
+    <AppContext.Provider
+      value={{
+        currentUser,
+        companies,
+        clients,
+        auditors,
+        audits,
+        auditControls,
+        rulebook,
+        activities,
+        settings,
+        backendConnected,
+        loadingData,
+        addCompany,
+        updateCompany,
+        deleteCompany,
+        addClient,
+        reassignClientCompany,
+        deleteUserAccount,
+        addAuditor,
+        addAudit,
+        updateAudit,
+        deleteAudit,
+        uploadFramework,
+        updateSettings,
+        loginAdmin,
+        updateCurrentUserProfile,
+        logout,
+        assignClientToAuditor,
+        removeClientFromAuditor,
+        fetchDataFromBackend,
+        getAuditControls,
+        fetchAuditControls,
+        assignControlsToAuditor,
+        reassignControlAuditor,
+        syncAuditStatusLocal,
+        getAuditControlMetrics,
+      }}
+    >
       {children}
     </AppContext.Provider>
   );

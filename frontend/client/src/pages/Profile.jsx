@@ -1,25 +1,25 @@
 import React, { useState, useEffect } from 'react';
 import { useClient } from '../context/ClientContext';
 import { Save, Key, UserCheck, ShieldCheck } from 'lucide-react';
+import * as api from '../services/api';
 
 export default function Profile() {
-  const { currentUser, controls, updateProfile } = useClient();
+  const { currentUser, controls, updateProfile, currentAudit } = useClient();
 
   // Contact Info states
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  
-  // Company Info states
+
+  // Company Info states (read from authenticated company profile)
   const [companyName, setCompanyName] = useState('');
   const [industry, setIndustry] = useState('');
-  const [employees, setEmployees] = useState('120');
-  const [website, setWebsite] = useState('https://aether.io');
 
   // Password change states
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [updatingPassword, setUpdatingPassword] = useState(false);
 
   // Alerts
   const [successMsg, setSuccessMsg] = useState('');
@@ -49,12 +49,12 @@ export default function Profile() {
       industry
     });
 
-    setSuccessMsg('Profile details updated successfully.');
+    setSuccessMsg('Profile display details updated.');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setTimeout(() => setSuccessMsg(''), 4000);
   };
 
-  const handlePasswordSubmit = (e) => {
+  const handlePasswordSubmit = async (e) => {
     e.preventDefault();
     setPassSuccessMsg('');
     setPassErrorMsg('');
@@ -63,18 +63,37 @@ export default function Profile() {
       setPassErrorMsg('New passwords do not match!');
       return;
     }
+    if (newPassword.length < 6) {
+      setPassErrorMsg('New password must be at least 6 characters.');
+      return;
+    }
+    if (!currentUser?.id) {
+      setPassErrorMsg('Active user session missing. Please log in again.');
+      return;
+    }
 
-    // Success simulation
-    setPassSuccessMsg('Account password updated successfully.');
-    setOldPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    setTimeout(() => setPassSuccessMsg(''), 4000);
+    setUpdatingPassword(true);
+    try {
+      await api.changePassword(currentUser.id, oldPassword, newPassword);
+      setPassSuccessMsg('Account password updated successfully.');
+      setOldPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setTimeout(() => setPassSuccessMsg(''), 4000);
+    } catch (err) {
+      setPassErrorMsg(err.response?.data?.detail || 'Failed to update password.');
+    } finally {
+      setUpdatingPassword(false);
+    }
   };
 
-  // Calculate score
-  const completedCount = controls.filter(c => c.status === 'Completed').length;
-  const score = controls.length ? Math.round((completedCount / controls.length) * 100) : 0;
+  // Calculate real compliance score (matches backend report_service.py)
+  const compliantCount = controls.filter(c => c.complianceStatus === 'Compliant').length;
+  const naCount = controls.filter(c => c.complianceStatus === 'Not Applicable').length;
+  const applicableCount = controls.length - naCount;
+  const score = applicableCount > 0
+    ? Math.round((compliantCount / applicableCount) * 100)
+    : (compliantCount === controls.length && controls.length > 0 ? 100 : 0);
 
   return (
     <div className="page-container">
@@ -101,41 +120,41 @@ export default function Profile() {
         <div>
           <div className="profile-card-left" style={{ marginBottom: '24px' }}>
             <div className="profile-avatar-large">
-              {currentUser?.avatarInitials || 'SC'}
+              {currentUser?.avatarInitials || (currentUser?.fullName ? currentUser.fullName.charAt(0).toUpperCase() : 'C')}
             </div>
-            <h2 className="profile-name-header">{currentUser?.fullName || 'Sarah Connor'}</h2>
-            <span className="profile-role-sub">Compliance Lead @ {currentUser?.companyName || 'Aether Tech'}</span>
-            
+            <h2 className="profile-name-header">{currentUser?.fullName || currentUser?.username || 'Client'}</h2>
+            <span className="profile-role-sub">{currentUser?.companyName || ''}</span>
+
             <div className="profile-meta-items">
               <div className="profile-meta-row">
                 <span className="profile-meta-label">System Role</span>
                 <span className="profile-meta-val" style={{ color: 'var(--primary)' }}>Client Officer</span>
               </div>
               <div className="profile-meta-row">
-                <span className="profile-meta-label">Last Login</span>
-                <span className="profile-meta-val">Today, 2:35 PM</span>
+                <span className="profile-meta-label">Username</span>
+                <span className="profile-meta-val">{currentUser?.username || '—'}</span>
               </div>
             </div>
           </div>
 
           <div className="profile-card-left">
             <h3 className="section-title" style={{ marginBottom: '16px', fontSize: '15px', width: '100%', textAlign: 'left' }}>Compliance Org Profile</h3>
-            
+
             <div className="profile-meta-items" style={{ borderTop: 'none', paddingTop: 0 }}>
               <div className="profile-meta-row">
                 <span className="profile-meta-label">Company Name</span>
-                <span className="profile-meta-val">{currentUser?.companyName || 'Aether Technologies'}</span>
+                <span className="profile-meta-val">{currentUser?.companyName || '—'}</span>
               </div>
               <div className="profile-meta-row">
                 <span className="profile-meta-label">Sector</span>
-                <span className="profile-meta-val">{currentUser?.industry || 'SaaS / Cloud'}</span>
+                <span className="profile-meta-val">{currentUser?.industry || '—'}</span>
               </div>
               <div className="profile-meta-row">
                 <span className="profile-meta-label">Active Audit</span>
-                <span className="profile-meta-val">SOC 2 Type II</span>
+                <span className="profile-meta-val">{currentAudit || '—'}</span>
               </div>
               <div className="profile-meta-row">
-                <span className="profile-meta-label">Certified Score</span>
+                <span className="profile-meta-label">Compliance Score</span>
                 <span className="profile-meta-val" style={{ color: 'var(--primary)', fontWeight: '700' }}>{score}%</span>
               </div>
             </div>
@@ -209,9 +228,9 @@ export default function Profile() {
                   <input 
                     type="text" 
                     className="form-input" 
-                    required 
+                    readOnly
                     value={companyName}
-                    onChange={(e) => setCompanyName(e.target.value)}
+                    style={{ backgroundColor: 'var(--bg-main)', cursor: 'not-allowed' }}
                   />
                 </div>
                 <div className="form-group">
@@ -219,32 +238,9 @@ export default function Profile() {
                   <input 
                     type="text" 
                     className="form-input" 
-                    required 
-                    value={industry}
-                    onChange={(e) => setIndustry(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="form-row">
-                <div className="form-group">
-                  <label className="form-label">Total Employees</label>
-                  <input 
-                    type="text" 
-                    className="form-input" 
-                    required 
-                    value={employees}
-                    onChange={(e) => setEmployees(e.target.value)}
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Website URL</label>
-                  <input 
-                    type="url" 
-                    className="form-input" 
-                    required 
-                    value={website}
-                    onChange={(e) => setWebsite(e.target.value)}
+                    readOnly
+                    value={industry || '—'}
+                    style={{ backgroundColor: 'var(--bg-main)', cursor: 'not-allowed' }}
                   />
                 </div>
               </div>
@@ -310,8 +306,8 @@ export default function Profile() {
                 </div>
               </div>
 
-              <button type="submit" className="btn btn-secondary" style={{ marginTop: '12px', color: 'var(--primary)', borderColor: 'rgba(229,57,53,0.2)' }}>
-                <Key size={16} /> Update Passwords
+              <button type="submit" className="btn btn-secondary" disabled={updatingPassword} style={{ marginTop: '12px', color: 'var(--primary)', borderColor: 'rgba(229,57,53,0.2)' }}>
+                <Key size={16} /> {updatingPassword ? 'Updating...' : 'Update Password'}
               </button>
             </form>
           </div>

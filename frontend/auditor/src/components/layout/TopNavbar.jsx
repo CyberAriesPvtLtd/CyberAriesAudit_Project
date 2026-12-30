@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Bell, Search, User, LogOut, CheckCircle, ShieldAlert, Menu, Upload, Cpu, AlertTriangle, FileText, UserCheck, Settings } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Bell, User, LogOut, Menu, Upload, Cpu, FileText, Settings } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
@@ -10,7 +10,8 @@ const TopNavbar = ({ onToggleSidebar }) => {
     assignedClients, 
     clientAuditsMapping, 
     selectedClient, 
-    selectedAudit, 
+    selectedAudit,
+    activeAuditData,
     switchClient, 
     switchAudit 
   } = useAuth();
@@ -23,15 +24,45 @@ const TopNavbar = ({ onToggleSidebar }) => {
     navigate('/login');
   };
 
-  const nameInitial = user?.name ? user.name.charAt(0) : 'R';
+  const nameInitial = user?.name ? user.name.charAt(0).toUpperCase() : 'A';
 
-  // Auditor specific recent notifications
-  const recentNotifications = [
-    { id: 1, type: 'upload', title: 'Client uploaded new evidence', desc: 'ABC Securities uploaded 3 documents for PR.AA.56', time: '5m ago', icon: <Upload size={14} />, color: 'var(--primary)' },
-    { id: 2, type: 'ai', title: 'AI analysis completed', desc: 'XYZ Finance - Data Backup control analysis finished', time: '15m ago', icon: <Cpu size={14} />, color: 'var(--status-green-text)' },
-    { id: 3, type: 'deadline', title: 'Deadline approaching', desc: 'CSCRF Audit for PQR Capital is due in 2 days', time: '1h ago', icon: <AlertTriangle size={14} />, color: 'var(--primary)' },
-    { id: 4, type: 'report', title: 'Draft report generated', desc: 'Draft report ready for LMN Investments', time: '2h ago', icon: <FileText size={14} />, color: 'var(--text-primary)' },
-  ];
+  const recentNotifications = useMemo(() => {
+    const list = [];
+    (activeAuditData?.evidence || []).slice(0, 3).forEach((ev, idx) => {
+      list.push({
+        id: `ev-${ev.id || idx}`,
+        title: `Evidence ${ev.status || 'Uploaded'}`,
+        desc: `${ev.fileName} (${ev.controlId})`,
+        time: ev.date || '',
+        icon: <Upload size={14} />,
+        color: 'var(--primary)'
+      });
+    });
+    (activeAuditData?.controls || [])
+      .filter(c => c.ai_notes)
+      .slice(0, 2)
+      .forEach((c, idx) => {
+        list.push({
+          id: `ai-${c.id || idx}`,
+          title: 'AI evaluation note ready',
+          desc: `${(c.control?.framework_rules || []).join(', ') || c.control?.control_id || c.control_id}`,
+          time: c.evaluated_at ? new Date(c.evaluated_at).toLocaleDateString() : '',
+          icon: <Cpu size={14} />,
+          color: 'var(--status-green-text)'
+        });
+      });
+    (activeAuditData?.reports || []).slice(0, 2).forEach((r, idx) => {
+      list.push({
+        id: `rep-${r.id || idx}`,
+        title: 'Audit report entry',
+        desc: r.file_name || r.name || 'Generated DOCX Report',
+        time: r.created_at ? new Date(r.created_at).toLocaleDateString() : '',
+        icon: <FileText size={14} />,
+        color: 'var(--text-primary)'
+      });
+    });
+    return list.slice(0, 5);
+  }, [activeAuditData]);
 
   return (
     <header className="top-navigation">
@@ -46,17 +77,8 @@ const TopNavbar = ({ onToggleSidebar }) => {
         </button>
       </div>
 
-      {/* Center Section: Centered Search Bar */}
-      <div className="top-nav-center">
-        <div className="search-bar-container">
-          <Search size={18} className="search-icon" />
-          <input 
-            type="text" 
-            placeholder="Global search requirements, uploaded evidence..." 
-            className="search-input"
-          />
-        </div>
-      </div>
+      {/* Center Section: Active Workspace Summary */}
+      <div className="top-nav-center" />
 
       {/* Right Section: Notifications & User Profile */}
       <div className="top-nav-right" style={{ display: 'flex', alignItems: 'center' }}>
@@ -118,7 +140,7 @@ const TopNavbar = ({ onToggleSidebar }) => {
             }}
           >
             <Bell size={20} />
-            <span className="notification-badge"></span>
+            {recentNotifications.length > 0 && <span className="notification-badge"></span>}
           </button>
 
           {showNotifications && (
@@ -142,18 +164,24 @@ const TopNavbar = ({ onToggleSidebar }) => {
                 <span style={{ fontSize: '11px', color: 'var(--primary)', cursor: 'pointer' }} onClick={() => navigate('/notifications')}>View all</span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {recentNotifications.map(notif => (
-                  <div key={notif.id} style={{ display: 'flex', gap: '8px', fontSize: '12px', paddingBottom: '8px', borderBottom: '1px solid #F1F5F9' }}>
-                    <div style={{ color: notif.color, marginTop: '2px' }}>
-                      {notif.icon}
-                    </div>
-                    <div>
-                      <div style={{ color: 'var(--text-primary)', fontWeight: '500' }}>{notif.title}</div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>{notif.desc}</div>
-                      <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{notif.time}</div>
-                    </div>
+                {recentNotifications.length === 0 ? (
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', padding: '8px 0' }}>
+                    No recent activity for this workspace.
                   </div>
-                ))}
+                ) : (
+                  recentNotifications.map(notif => (
+                    <div key={notif.id} style={{ display: 'flex', gap: '8px', fontSize: '12px', paddingBottom: '8px', borderBottom: '1px solid #F1F5F9' }}>
+                      <div style={{ color: notif.color, marginTop: '2px' }}>
+                        {notif.icon}
+                      </div>
+                      <div>
+                        <div style={{ color: 'var(--text-primary)', fontWeight: '500' }}>{notif.title}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>{notif.desc}</div>
+                        {notif.time && <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{notif.time}</div>}
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}
@@ -172,8 +200,8 @@ const TopNavbar = ({ onToggleSidebar }) => {
               {nameInitial}
             </div>
             <div className="profile-info">
-              <span className="profile-name">{user?.name || 'Rahul Sharma'}</span>
-              <span className="profile-role">Senior Auditor</span>
+              <span className="profile-name">{user?.name || 'Auditor'}</span>
+              <span className="profile-role">{(user?.role || 'auditor').toUpperCase()}</span>
             </div>
           </button>
 
@@ -194,8 +222,8 @@ const TopNavbar = ({ onToggleSidebar }) => {
               }}
             >
               <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-color)', fontSize: '13px' }}>
-                <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{user?.email || 'rahul.sharma@cyberaries.com'}</div>
-                <div style={{ color: 'var(--text-secondary)', fontSize: '11px' }}>Senior Compliance Auditor</div>
+                <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{user?.email || user?.username || ''}</div>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '11px' }}>Compliance Auditor</div>
               </div>
               <button 
                 onClick={() => {

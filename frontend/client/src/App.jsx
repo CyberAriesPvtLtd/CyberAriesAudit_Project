@@ -3,11 +3,13 @@ import { HashRouter as Router, Routes, Route, Navigate, useLocation } from 'reac
 import { ClientProvider, useClient } from './context/ClientContext';
 import Sidebar from './components/Sidebar';
 import TopNav from './components/TopNav';
+import GlobalActionBlocker from './components/GlobalActionBlocker';
 
 // Import Pages
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import MyAudits from './pages/MyAudits';
+import FrameworkManagement from './pages/FrameworkManagement';
 import ControlDetails from './pages/ControlDetails';
 import Findings from './pages/Findings';
 import AuditStatus from './pages/AuditStatus';
@@ -23,7 +25,7 @@ function ProtectedLayout({ children }) {
 
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
-  if (!currentUser) {
+  if (!currentUser || (currentUser.role || '').toLowerCase() !== 'client') {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
@@ -38,7 +40,7 @@ function ProtectedLayout({ children }) {
         <TopNav toggleSidebar={toggleSidebar} />
 
         {/* Dynamic Route Content */}
-        <main style={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
+        <main style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
           {children}
         </main>
       </div>
@@ -49,7 +51,7 @@ function ProtectedLayout({ children }) {
 // Redirects logged in users to Dashboard
 function PublicRoute({ children }) {
   const { currentUser } = useClient();
-  if (currentUser) {
+  if (currentUser && (currentUser.role || '').toLowerCase() === 'client') {
     return <Navigate to="/dashboard" replace />;
   }
   return children;
@@ -59,79 +61,103 @@ function AppRoutes() {
   return (
     <Routes>
       {/* Public Login Route */}
-      <Route 
-        path="/login" 
+      <Route
+        path="/login"
         element={
           <PublicRoute>
             <Login />
           </PublicRoute>
-        } 
+        }
       />
 
       {/* Protected Routes */}
-      <Route 
-        path="/dashboard" 
+      <Route
+        path="/dashboard"
         element={
           <ProtectedLayout>
             <Dashboard />
           </ProtectedLayout>
-        } 
+        }
       />
-      <Route 
-        path="/my-audits" 
+      <Route
+        path="/my-audits"
         element={
           <ProtectedLayout>
             <MyAudits />
           </ProtectedLayout>
-        } 
+        }
       />
-      <Route 
-        path="/control-details" 
+      <Route
+        path="/framework-management"
+        element={
+          <ProtectedLayout>
+            <FrameworkManagement />
+          </ProtectedLayout>
+        }
+      />
+      <Route
+        path="/framework"
+        element={
+          <ProtectedLayout>
+            <FrameworkManagement />
+          </ProtectedLayout>
+        }
+      />
+      <Route
+        path="/rulebook"
+        element={
+          <ProtectedLayout>
+            <FrameworkManagement />
+          </ProtectedLayout>
+        }
+      />
+      <Route
+        path="/control-details"
         element={
           <ProtectedLayout>
             <ControlDetails />
           </ProtectedLayout>
-        } 
+        }
       />
-      <Route 
-        path="/findings" 
+      <Route
+        path="/findings"
         element={
           <ProtectedLayout>
             <Findings />
           </ProtectedLayout>
-        } 
+        }
       />
-      <Route 
-        path="/audit-status" 
+      <Route
+        path="/audit-status"
         element={
           <ProtectedLayout>
             <AuditStatus />
           </ProtectedLayout>
-        } 
+        }
       />
-      <Route 
-        path="/final-report" 
+      <Route
+        path="/final-report"
         element={
           <ProtectedLayout>
             <FinalReport />
           </ProtectedLayout>
-        } 
+        }
       />
-      <Route 
-        path="/profile" 
+      <Route
+        path="/profile"
         element={
           <ProtectedLayout>
             <Profile />
           </ProtectedLayout>
-        } 
+        }
       />
-      <Route 
-        path="/settings" 
+      <Route
+        path="/settings"
         element={
           <ProtectedLayout>
             <Settings />
           </ProtectedLayout>
-        } 
+        }
       />
 
       {/* Fallback redirect */}
@@ -143,6 +169,7 @@ function AppRoutes() {
 export default function App() {
   return (
     <ClientProvider>
+      <GlobalActionBlocker />
       <Router>
         <AppRoutes />
       </Router>

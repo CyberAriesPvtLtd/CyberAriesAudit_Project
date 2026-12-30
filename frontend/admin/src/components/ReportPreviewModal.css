@@ -1,0 +1,427 @@
+/* ─── Executive Report Preview Modal (Admin) ─────────────────────── */
+
+.rpm-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  padding: 16px;
+  animation: rpmFadeIn 0.2s ease-out;
+}
+
+.rpm-container {
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.05);
+  width: 96vw;
+  max-width: 1440px;
+  height: 92vh;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: rpmSlideUp 0.25s ease-out;
+}
+
+@keyframes rpmFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes rpmSlideUp {
+  from { opacity: 0; transform: translateY(12px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ─── Header Toolbar ─────────────────────────────────────────────── */
+.rpm-header {
+  padding: 16px 24px;
+  background: #ffffff;
+  border-bottom: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: 16px;
+}
+
+.rpm-header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.rpm-doc-icon-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: #EFF6FF;
+  color: #1F3864;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rpm-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0F172A;
+  line-height: 1.25;
+}
+
+.rpm-subtitle {
+  margin: 3px 0 0 0;
+  font-size: 12.5px;
+  color: #64748B;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rpm-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rpm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.rpm-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.rpm-btn-primary {
+  background: #1F3864;
+  color: #ffffff;
+}
+
+.rpm-btn-primary:hover:not(:disabled) {
+  background: #152747;
+}
+
+.rpm-btn-success {
+  background: #059669;
+  color: #ffffff;
+}
+
+.rpm-btn-success:hover:not(:disabled) {
+  background: #047857;
+}
+
+.rpm-btn-secondary {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+  color: #334155;
+}
+
+.rpm-btn-secondary:hover:not(:disabled) {
+  background: #F1F5F9;
+  border-color: #94A3B8;
+}
+
+.rpm-btn-close {
+  background: transparent;
+  border: none;
+  color: #64748B;
+  padding: 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rpm-btn-close:hover {
+  background: #F1F5F9;
+  color: #0F172A;
+}
+
+/* ─── Executive Summary KPI Ribbon ──────────────────────────────── */
+.rpm-kpi-ribbon {
+  background: #F8FAFC;
+  border-bottom: 1px solid #E2E8F0;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.rpm-kpi-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.rpm-kpi-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.rpm-kpi-pill.score {
+  background: #1F3864;
+  color: #FFFFFF;
+}
+
+.rpm-kpi-pill.compliant {
+  background: #E6F4EA;
+  color: #137333;
+  border-color: #CEEAD6;
+}
+
+.rpm-kpi-pill.partial {
+  background: #FEF7E0;
+  color: #B06000;
+  border-color: #FEEFC3;
+}
+
+.rpm-kpi-pill.non-compliant {
+  background: #FCE8E6;
+  color: #C5221F;
+  border-color: #FAD2CF;
+}
+
+.rpm-kpi-pill.na {
+  background: #F1F3F4;
+  color: #5F6368;
+  border-color: #DADCE0;
+}
+
+.rpm-filter-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rpm-search-input {
+  padding: 6px 12px;
+  font-size: 12px;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  background: #FFFFFF;
+  color: #0F172A;
+  width: 220px;
+}
+
+.rpm-search-input:focus {
+  outline: none;
+  border-color: #1F3864;
+  box-shadow: 0 0 0 2px rgba(31, 56, 100, 0.15);
+}
+
+/* ─── Table Body Container ───────────────────────────────────────── */
+.rpm-body {
+  flex: 1;
+  overflow: auto;
+  padding: 0;
+  background: #FFFFFF;
+  position: relative;
+}
+
+.rpm-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #1E293B;
+  min-width: 1750px;
+}
+
+/* Sticky Header */
+.rpm-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: #1F3864;
+  color: #FFFFFF;
+  font-weight: 700;
+  text-align: left;
+  padding: 10px 10px;
+  border-bottom: 2px solid #0F172A;
+  border-right: 1px solid rgba(255, 255, 255, 0.15);
+  letter-spacing: 0.3px;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.rpm-table thead th.center {
+  text-align: center;
+}
+
+.rpm-table tbody tr {
+  border-bottom: 1px solid #E2E8F0;
+  transition: background-color 0.1s ease;
+}
+
+.rpm-table tbody tr:hover {
+  background-color: #F8FAFC !important;
+}
+
+.rpm-table tbody tr:nth-child(even) {
+  background-color: #FCFDFD;
+}
+
+.rpm-table tbody td {
+  padding: 8px 10px;
+  vertical-align: top;
+  border-right: 1px solid #E2E8F0;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.rpm-table tbody td.center {
+  text-align: center;
+}
+
+/* Status Badges */
+.rpm-status-badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 11px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.rpm-status-badge.Compliant {
+  background-color: #E6F4EA;
+  color: #137333;
+}
+
+.rpm-status-badge.Non-Compliant {
+  background-color: #FCE8E6;
+  color: #C5221F;
+}
+
+.rpm-status-badge.Partially-Compliant {
+  background-color: #FEF7E0;
+  color: #B06000;
+}
+
+.rpm-status-badge.Not-Applicable {
+  background-color: #F1F3F4;
+  color: #5F6368;
+}
+
+/* Risk Badges */
+.rpm-risk-badge {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  line-height: 22px;
+  text-align: center;
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.rpm-risk-badge.C, .rpm-risk-badge.Critical,
+.rpm-risk-badge.H, .rpm-risk-badge.High {
+  background: #FCE8E6;
+  color: #C5221F;
+}
+
+.rpm-risk-badge.M, .rpm-risk-badge.Medium {
+  background: #FEF7E0;
+  color: #B06000;
+}
+
+.rpm-risk-badge.L, .rpm-risk-badge.Low {
+  background: #E6F4EA;
+  color: #137333;
+}
+
+/* System Tags */
+.rpm-system-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rpm-system-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #334155;
+}
+
+.rpm-system-bullet {
+  color: #1F3864;
+  font-weight: 700;
+}
+
+/* Test Cases Formatted */
+.rpm-testcase-line {
+  margin: 0 0 4px 0;
+  font-size: 11.5px;
+  color: #475569;
+}
+
+.rpm-testcase-line:last-child {
+  margin-bottom: 0;
+}
+
+/* ─── Footer Sign-Off Bar ────────────────────────────────────────── */
+.rpm-footer {
+  padding: 12px 24px;
+  background: #FFFFFF;
+  border-top: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.rpm-footer-info {
+  font-size: 12px;
+  color: #64748B;
+}
+
+.rpm-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@keyframes rpmSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.rpm-spin {
+  animation: rpmSpin 1s linear infinite;
+}

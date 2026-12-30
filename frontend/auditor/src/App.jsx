@@ -3,11 +3,13 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/layout/Layout';
+import GlobalActionBlocker from './components/GlobalActionBlocker';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import AssignedAudits from './pages/AssignedAudits';
+import FrameworkManagement from './pages/FrameworkManagement';
 import EvidenceReview from './pages/EvidenceReview';
-import AuditReview from './pages/AuditReview';
+import ControlDetails from './pages/ControlDetails';
 import AIFindings from './pages/AIFindings';
 import DraftReports from './pages/DraftReports';
 import AuditProgress from './pages/AuditProgress';
@@ -19,6 +21,7 @@ function App() {
   return (
     <Router>
       <AuthProvider>
+        <GlobalActionBlocker />
         <Routes>
           {/* Public Login Route */}
           <Route path="/login" element={<Login />} />
@@ -33,8 +36,17 @@ function App() {
                     <Route path="/" element={<Navigate to="/dashboard" replace />} />
                     <Route path="/dashboard" element={<Dashboard />} />
                     <Route path="/assigned-audits" element={<AssignedAudits />} />
+                    <Route path="/framework-management" element={<FrameworkManagement />} />
+                    <Route path="/framework" element={<FrameworkManagement />} />
+                    <Route path="/rulebook" element={<FrameworkManagement />} />
+                    <Route path="/controls" element={<FrameworkManagement />} />
+                    <Route path="/control-details/:controlId" element={<ControlDetails />} />
+                    <Route path="/control-details" element={<ControlDetails />} />
+                    <Route path="/control/:controlId" element={<ControlDetails />} />
                     <Route path="/evidence-review" element={<EvidenceReview />} />
-                    <Route path="/audit-review/:auditId" element={<AuditReview />} />
+                    <Route path="/audit-review/:auditId" element={<ControlDetails />} />
+                    <Route path="/audit-review/:auditId/:controlId" element={<ControlDetails />} />
+                    <Route path="/audit-findings" element={<AIFindings />} />
                     <Route path="/ai-findings" element={<AIFindings />} />
                     <Route path="/draft-reports" element={<DraftReports />} />
                     <Route path="/audit-progress" element={<AuditProgress />} />

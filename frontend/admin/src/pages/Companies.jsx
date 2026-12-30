@@ -2,98 +2,104 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import ExcelTable from '../components/ExcelTable';
 import Modal from '../components/Modal';
-import { Building2 } from 'lucide-react';
+import { Building2, AlertCircle } from 'lucide-react';
 
 export default function Companies() {
-  const { companies, addCompany, updateCompany } = useApp();
+  const { companies, clients, audits, addCompany, updateCompany, deleteCompany } = useApp();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedCompany, setSelectedCompany] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
 
   const [formData, setFormData] = useState({
     name: '',
-    industry: '',
     registrationNumber: '',
   });
 
   const [editFormData, setEditFormData] = useState({
     id: '',
     name: '',
-    industry: '',
     registrationNumber: '',
-    status: ''
   });
 
+  const companiesWithCounts = React.useMemo(() => {
+    return companies.map((company) => ({
+      ...company,
+      auditsCount: audits.filter((a) => a.companyId === company.id || a.company === company.name).length,
+      clientsCount: clients.filter((c) => c.company_id === company.id).length,
+    }));
+  }, [companies, audits, clients]);
+
   const columns = [
-    { header: 'ID', accessor: 'id', sortable: true },
+    { header: 'ID', accessor: 'displayId', sortable: true },
     { header: 'Company Name', accessor: 'name', sortable: true },
     { header: 'Registration Number', accessor: 'registrationNumber', sortable: true },
-    { header: 'Industry Verticals', accessor: 'industry', sortable: true },
-    { 
-      header: 'Compliance Score', 
-      accessor: 'complianceScore', 
-      sortable: true,
-      cell: (row) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div style={{ flexGrow: 1, height: '8px', backgroundColor: '#E2E8F0', borderRadius: '4px', width: '100px', overflow: 'hidden' }}>
-            <div style={{ 
-              width: `${row.complianceScore}%`, 
-              height: '100%', 
-              backgroundColor: row.complianceScore > 85 ? '#10B981' : row.complianceScore > 70 ? '#F59E0B' : 'var(--primary)' 
-            }}></div>
-          </div>
-          <span style={{ fontWeight: '600', fontSize: '13px' }}>{row.complianceScore}%</span>
-        </div>
-      )
-    },
-    { header: 'Creation Date', accessor: 'createdDate', sortable: true },
+    { header: 'Client Users', accessor: 'clientsCount', sortable: true },
     { header: 'Compliance Audits', accessor: 'auditsCount', sortable: true },
-    { header: 'Status', accessor: 'status', sortable: true, isStatus: true },
+    { header: 'Creation Date', accessor: 'createdDate', sortable: true },
   ];
 
-  const filterOptions = [
-    { label: 'Status', key: 'status', options: ['Active', 'Pending Review', 'Non-Compliant'] },
-    { label: 'Industry', key: 'industry', options: ['SaaS / Cloud', 'Fintech', 'Healthcare', 'Supply Chain', 'E-commerce', 'Cybersecurity'] }
-  ];
+  const handleDelete = async (row) => {
+    if (!window.confirm(`Delete company "${row.name}"?`)) return;
+    setErrorMsg('');
+    try {
+      await deleteCompany(row.id);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || err.message || 'Failed to delete company.');
+    }
+  };
 
   const tableActions = [
-    { 
-      label: 'View Profile', 
+    {
+      label: 'View Profile',
       onClick: (row) => {
         setSelectedCompany(row);
         setIsViewModalOpen(true);
-      } 
+      },
     },
-    { 
-      label: 'Edit Parameters', 
+    {
+      label: 'Edit Company',
       onClick: (row) => {
         setSelectedCompany(row);
         setEditFormData({
           id: row.id,
           name: row.name,
-          industry: row.industry,
           registrationNumber: row.registrationNumber || '',
-          status: row.status || 'Active'
         });
+        setErrorMsg('');
         setIsEditModalOpen(true);
-      } 
+      },
+    },
+    {
+      label: 'Delete Company',
+      onClick: (row) => handleDelete(row),
     },
   ];
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.name || !formData.industry || !formData.registrationNumber) return;
-    addCompany(formData);
-    setFormData({ name: '', industry: '', registrationNumber: '' });
-    setIsModalOpen(false);
+    if (!formData.name || !formData.registrationNumber) return;
+    setErrorMsg('');
+    try {
+      await addCompany(formData);
+      setFormData({ name: '', registrationNumber: '' });
+      setIsModalOpen(false);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || err.message || 'Failed to create company.');
+    }
   };
 
-  const handleEditSubmit = (e) => {
+  const handleEditSubmit = async (e) => {
     e.preventDefault();
-    if (!editFormData.name || !editFormData.industry || !editFormData.registrationNumber) return;
-    updateCompany(editFormData);
-    setIsEditModalOpen(false);
+    if (!editFormData.name || !editFormData.registrationNumber) return;
+    setErrorMsg('');
+    try {
+      await updateCompany(editFormData);
+      setIsEditModalOpen(false);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || err.message || 'Failed to update company.');
+    }
   };
 
   return (
@@ -101,19 +107,31 @@ export default function Companies() {
       <div className="page-header">
         <div className="page-title-section">
           <h1 className="page-title">Registered Companies</h1>
-          <p className="page-subtitle">Manage client organizations, compliance scopes, and industrial frameworks.</p>
+          <p className="page-subtitle">Manage client organizations and their registration identifiers.</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setIsModalOpen(true)}>
+        <button
+          className="btn btn-primary"
+          onClick={() => {
+            setErrorMsg('');
+            setIsModalOpen(true);
+          }}
+        >
           + Add Company
         </button>
       </div>
 
+      {errorMsg && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 16px', marginBottom: '16px', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626', borderRadius: '8px', fontSize: '13.5px' }}>
+          <AlertCircle size={16} />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
       <ExcelTable
         columns={columns}
-        data={companies}
-        searchPlaceholder="Search by name, industry, score..."
-        searchKeys={['name', 'industry', 'id', 'registrationNumber']}
-        filterOptions={filterOptions}
+        data={companiesWithCounts}
+        searchPlaceholder="Search by name, registration number, or ID..."
+        searchKeys={['name', 'displayId', 'id', 'registrationNumber']}
         actions={tableActions}
         tableName="Companies_Registry"
       />
@@ -126,7 +144,7 @@ export default function Companies() {
             <input
               type="text"
               className="form-input"
-              placeholder="e.g. Acme Corp"
+              placeholder="e.g. Acme Securities Ltd"
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               required
@@ -143,24 +161,6 @@ export default function Companies() {
               onChange={(e) => setFormData({ ...formData, registrationNumber: e.target.value })}
               required
             />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Industry Sector</label>
-            <select
-              className="form-input"
-              value={formData.industry}
-              onChange={(e) => setFormData({ ...formData, industry: e.target.value })}
-              required
-            >
-              <option value="">Select industry sector</option>
-              <option value="SaaS / Cloud">SaaS / Cloud</option>
-              <option value="Fintech">Fintech</option>
-              <option value="Healthcare">Healthcare</option>
-              <option value="Supply Chain">Supply Chain</option>
-              <option value="E-commerce">E-commerce</option>
-              <option value="Cybersecurity">Cybersecurity</option>
-            </select>
           </div>
 
           <div className="modal-footer" style={{ margin: '24px -24px -24px -24px' }}>
@@ -181,7 +181,7 @@ export default function Companies() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', fontSize: '13.5px', borderBottom: '1px solid var(--border-color)', paddingBottom: '16px', marginBottom: '16px' }}>
               <div>
                 <span style={{ color: 'var(--text-secondary)', display: 'block' }}>Company ID</span>
-                <strong style={{ color: 'var(--text-primary)' }}>{selectedCompany.id}</strong>
+                <strong style={{ color: 'var(--text-primary)' }}>{selectedCompany.displayId || selectedCompany.id}</strong>
               </div>
               <div>
                 <span style={{ color: 'var(--text-secondary)', display: 'block' }}>Company Name</span>
@@ -192,26 +192,16 @@ export default function Companies() {
                 <strong style={{ color: 'var(--text-primary)' }}>{selectedCompany.registrationNumber || 'N/A'}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--text-secondary)', display: 'block' }}>Industry Vertical</span>
-                <strong style={{ color: 'var(--text-primary)' }}>{selectedCompany.industry}</strong>
-              </div>
-              <div>
                 <span style={{ color: 'var(--text-secondary)', display: 'block' }}>Creation Date</span>
-                <strong style={{ color: 'var(--text-primary)' }}>{selectedCompany.createdDate}</strong>
+                <strong style={{ color: 'var(--text-primary)' }}>{selectedCompany.createdDate || '—'}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--text-secondary)', display: 'block' }}>Compliance Score</span>
-                <strong style={{ color: 'var(--text-primary)' }}>{selectedCompany.complianceScore}%</strong>
+                <span style={{ color: 'var(--text-secondary)', display: 'block' }}>Client Users</span>
+                <strong style={{ color: 'var(--text-primary)' }}>{selectedCompany.clientsCount}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--text-secondary)', display: 'block' }}>Compliance Audits Count</span>
+                <span style={{ color: 'var(--text-secondary)', display: 'block' }}>Compliance Audits</span>
                 <strong style={{ color: 'var(--text-primary)' }}>{selectedCompany.auditsCount}</strong>
-              </div>
-              <div>
-                <span style={{ color: 'var(--text-secondary)', display: 'block' }}>Status</span>
-                <span className={`badge ${selectedCompany.status === 'Active' ? 'badge-completed' : selectedCompany.status === 'Pending Review' ? 'badge-pending' : 'badge-action-required'}`} style={{ display: 'inline-block', marginTop: '4px' }}>
-                  {selectedCompany.status}
-                </span>
               </div>
             </div>
 
@@ -225,7 +215,7 @@ export default function Companies() {
       </Modal>
 
       {/* EDIT COMPANY MODAL */}
-      <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Company Parameters">
+      <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Company Details">
         <form onSubmit={handleEditSubmit}>
           <div className="form-group">
             <label className="form-label">Company Name</label>
@@ -248,37 +238,6 @@ export default function Companies() {
               onChange={(e) => setEditFormData({ ...editFormData, registrationNumber: e.target.value })}
               required
             />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Industry Sector</label>
-            <select
-              className="form-input"
-              value={editFormData.industry}
-              onChange={(e) => setEditFormData({ ...editFormData, industry: e.target.value })}
-              required
-            >
-              <option value="SaaS / Cloud">SaaS / Cloud</option>
-              <option value="Fintech">Fintech</option>
-              <option value="Healthcare">Healthcare</option>
-              <option value="Supply Chain">Supply Chain</option>
-              <option value="E-commerce">E-commerce</option>
-              <option value="Cybersecurity">Cybersecurity</option>
-            </select>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Status</label>
-            <select
-              className="form-input"
-              value={editFormData.status}
-              onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value })}
-              required
-            >
-              <option value="Active">Active</option>
-              <option value="Pending Review">Pending Review</option>
-              <option value="Non-Compliant">Non-Compliant</option>
-            </select>
           </div>
 
           <div className="modal-footer" style={{ margin: '24px -24px -24px -24px' }}>

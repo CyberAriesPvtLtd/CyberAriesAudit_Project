@@ -1,23 +1,36 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Eye, EyeOff, Mail, Lock, ShieldAlert } from 'lucide-react';
+import { Eye, EyeOff, Mail, Lock, ShieldAlert, Clock } from 'lucide-react';
 import logo from '../assets/cyberaries-logo.png';
 
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [sessionExpiredMsg, setSessionExpiredMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const storedMsg = sessionStorage.getItem('auditor_session_expired_message');
+    const isExpiredParam = location.search && location.search.includes('expired=1');
+    if (storedMsg) {
+      setSessionExpiredMsg(storedMsg);
+      sessionStorage.removeItem('auditor_session_expired_message');
+    } else if (isExpiredParam) {
+      setSessionExpiredMsg('Your session has expired. Please log in again to continue.');
+    }
+  }, [location]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setErrorMsg('');
+    setSessionExpiredMsg('');
     setIsSubmitting(true);
 
     const result = await login(email, password);
@@ -32,9 +45,11 @@ const Login = () => {
     }
   };
 
+  const [resetNotice, setResetNotice] = useState('');
+
   const handleForgotPassword = (e) => {
     e.preventDefault();
-    alert('Password recovery is managed by your CyberAries administrator. Please contact your administrator to reset your password.');
+    setResetNotice('Password recovery is managed by your CyberAries administrator. Please contact your administrator to reset your password.');
   };
 
   return (
@@ -50,6 +65,25 @@ const Login = () => {
           <p className="auth-card-subtitle">Access assignments, examine evidence, and compile draft reports.</p>
         </div>
 
+        {sessionExpiredMsg && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '12px 14px',
+            fontSize: '13px',
+            marginBottom: '16px',
+            backgroundColor: '#FEF3C7',
+            border: '1px solid #FDE68A',
+            color: '#92400E',
+            borderRadius: '8px',
+            lineHeight: '1.4'
+          }}>
+            <Clock size={16} style={{ flexShrink: 0, color: '#B45309' }} />
+            <span>{sessionExpiredMsg}</span>
+          </div>
+        )}
+
         {errorMsg && (
           <div className="error-message" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px', fontSize: '13px', marginBottom: '16px', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626', borderRadius: '8px' }}>
             <ShieldAlert size={16} />
@@ -57,14 +91,20 @@ const Login = () => {
           </div>
         )}
 
+        {resetNotice && (
+          <div style={{ padding: '10px 12px', fontSize: '12.5px', marginBottom: '16px', backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE', color: '#1E40AF', borderRadius: '8px' }}>
+            {resetNotice}
+          </div>
+        )}
+
         <form onSubmit={handleLogin}>
           <div className="auth-input-group">
-            <label className="form-label" style={{ fontSize: '13px', fontWeight: '600', color: '#64748B' }}>Email Address</label>
+            <label className="form-label" style={{ fontSize: '13px', fontWeight: '600', color: '#64748B' }}>Email or Username</label>
             <div className="auth-input-wrapper">
               <input
-                type="email"
+                type="text"
                 className="auth-input-field"
-                placeholder="rahul.sharma@cyberaries.com"
+                placeholder="auditor@company.com or username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={isSubmitting}
@@ -108,19 +148,7 @@ const Login = () => {
             </div>
           </div>
 
-          <div className="form-actions" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', fontSize: '13px' }}>
-            <label className="checkbox-container">
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                disabled={isSubmitting}
-              />
-              <span>Remember Me</span>
-            </label>
-          </div>
-
-          <button type="submit" className="auth-btn-primary" disabled={isSubmitting}>
+          <button type="submit" className="auth-btn-primary" style={{ marginTop: '8px' }} disabled={isSubmitting}>
             {isSubmitting ? 'Verifying Credentials...' : 'Sign In'}
           </button>
         </form>

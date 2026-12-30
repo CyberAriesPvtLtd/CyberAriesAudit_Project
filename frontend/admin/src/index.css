@@ -355,6 +355,40 @@ body {
   border-color: var(--border-focus);
 }
 
+.btn-outline {
+  background-color: #FFFFFF;
+  border-color: #CBD5E1;
+  color: #334155;
+}
+
+.btn-outline:hover:not(:disabled) {
+  background-color: #F8FAFC;
+  border-color: #94A3B8;
+  color: #0F172A;
+}
+
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 5px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.table-actions-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+
 .btn-block {
   width: 100%;
 }
@@ -799,14 +833,15 @@ body {
 .toolbar-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
   flex-grow: 1;
-  max-width: 500px;
 }
 
 .table-search-wrapper {
   position: relative;
   flex-grow: 1;
+  min-width: 180px;
 }
 
 .table-search-input {
@@ -853,14 +888,17 @@ body {
 .table-scrollable {
   overflow-x: auto;
   max-height: 520px;
+  min-height: 280px; /* Ensure space for dropdown menus even with 1 row */
   position: relative;
 }
 
 .excel-table {
   width: 100%;
-  border-collapse: collapse;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
   text-align: left;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--text-primary);
 }
 
@@ -868,13 +906,16 @@ body {
   background-color: var(--bg-hover);
   color: var(--text-secondary);
   font-weight: 600;
-  padding: 12px 18px;
+  padding: 12px 14px;
   border-bottom: 2px solid var(--border-color);
   white-space: nowrap;
   position: sticky;
   top: 0;
   z-index: 10;
   user-select: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
 }
 
 .excel-table th.sortable {
@@ -887,10 +928,33 @@ body {
 }
 
 .excel-table td {
-  padding: 12px 18px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--border-color);
   white-space: nowrap;
   background-color: #FFFFFF;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+}
+
+.excel-table td.actions-td {
+  overflow: visible;
+}
+
+.excel-table.auto-layout-table {
+  table-layout: auto;
+}
+
+.excel-table.auto-layout-table td {
+  overflow: visible;
+  white-space: normal;
+  height: auto;
+  padding: 14px 12px;
+}
+
+.excel-table.auto-layout-table th {
+  padding: 12px 12px;
 }
 
 .excel-table tr:hover td {
@@ -1716,4 +1780,362 @@ body {
   .responsive-two-col {
     grid-template-columns: 1fr !important;
   }
+}
+
+/* Upload Framework Modal & Drag and Drop Styles */
+.excel-upload-dropzone {
+  border: 2px dashed var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 32px 24px;
+  text-align: center;
+  background-color: #F8FAFC;
+  cursor: pointer;
+  transition: all 0.2s ease-in-out;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  position: relative;
+}
+
+.excel-upload-dropzone:hover,
+.excel-upload-dropzone.drag-active {
+  border-color: var(--primary);
+  background-color: var(--primary-light);
+}
+
+.excel-upload-icon-wrapper {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background-color: #FFFFFF;
+  border: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.2s ease;
+}
+
+.excel-upload-dropzone:hover .excel-upload-icon-wrapper {
+  transform: translateY(-2px);
+}
+
+.excel-upload-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.excel-upload-subtitle {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.excel-upload-success-card {
+  border: 1px solid #A8DAB5;
+  background-color: #E6F4EA;
+  border-radius: var(--radius-lg);
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.excel-upload-success-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.excel-upload-file-details {
+  display: flex;
+  flex-direction: column;
+}
+
+.excel-upload-file-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #137333;
+  word-break: break-all;
+}
+
+.excel-upload-file-meta {
+  font-size: 12px;
+  color: #2D6A4F;
+  margin-top: 2px;
+}
+
+.excel-upload-error-msg {
+  font-size: 12.5px;
+  color: var(--primary);
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* Description Clamping & Read More */
+.description-clamp-container {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 380px;
+}
+
+.description-clamped-text {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
+  margin: 0;
+}
+
+.read-more-btn {
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  transition: opacity 0.15s ease;
+}
+
+.read-more-btn:hover {
+  text-decoration: underline;
+  opacity: 0.85;
+}
+
+/* Horizontal Compact Document Chips */
+.horizontal-docs-container {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  max-width: 220px;
+}
+
+.compact-doc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 110px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.compact-doc-chip.primary-chip {
+  background-color: rgba(229, 57, 53, 0.08);
+  color: var(--primary);
+  border: 1px solid rgba(229, 57, 53, 0.2);
+}
+
+.compact-doc-chip.secondary-chip {
+  background-color: #F1F5F9;
+  color: var(--text-secondary);
+  border: 1px solid #CBD5E1;
+}
+
+.more-docs-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  background-color: #F1F5F9;
+  color: var(--text-primary);
+  border: 1px solid #CBD5E1;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.more-docs-badge:hover {
+  background-color: var(--primary-light);
+  color: var(--primary);
+  border-color: rgba(229, 57, 53, 0.3);
+}
+
+/* Consistent Row Height & Vertical Alignment */
+.excel-table td {
+  vertical-align: middle !important;
+  height: 80px;
+}
+
+/* Custom Multi-Select & Searchable Dropdown Styles */
+.custom-multi-select-container {
+  position: relative;
+  width: 100%;
+}
+
+.multi-select-box {
+  min-height: 44px;
+  padding: 6px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background-color: #FFFFFF;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.multi-select-box:hover {
+  border-color: #CBD5E1;
+}
+
+.multi-select-box.focused {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px rgba(229, 57, 53, 0.12), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.chip-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: var(--primary-light);
+  color: var(--primary);
+  border: 1px solid rgba(229, 57, 53, 0.2);
+  padding: 3px 9px;
+  border-radius: 16px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.chip-remove-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+  padding: 0;
+  border-radius: 50%;
+  line-height: 1;
+}
+
+.chip-remove-btn:hover {
+  background-color: rgba(229, 57, 53, 0.15);
+}
+
+.multi-select-dropdown-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  background: #FFFFFF;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  z-index: 1000;
+  margin-top: 4px;
+}
+
+.multi-select-option {
+  padding: 10px 14px;
+  font-size: 14px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background 0.15s;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.multi-select-option:hover {
+  background-color: var(--bg-hover);
+}
+
+.multi-select-option.selected {
+  background-color: var(--primary-light);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* Excel Table Action Dropdown Menu */
+.actions-cell-wrapper {
+  position: relative;
+  display: inline-block;
+}
+
+.action-trigger-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-secondary);
+  padding: 4px;
+  border-radius: 4px;
+}
+
+.action-trigger-btn:hover {
+  background-color: var(--bg-hover);
+}
+
+.actions-dropdown-menu {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  background: white;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  z-index: 1050;
+  min-width: 150px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+}
+
+.actions-dropdown-item {
+  background: none;
+  border: none;
+  text-align: left;
+  padding: 8px 16px;
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--text-primary);
+}
+
+.actions-dropdown-item:hover {
+  background-color: var(--bg-hover);
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }

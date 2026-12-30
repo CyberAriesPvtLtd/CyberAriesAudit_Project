@@ -3,165 +3,241 @@ import api from '../services/api';
 
 const AuthContext = createContext(null);
 
-const defaultAuditsData = {
-  "ABC Technologies": {
-    "ISO 27001": {
-      stats: { assigned: 12, pending: 4, completed: 6, aiReview: 2 },
-      evidence: [
-        { id: '1', fileName: 'ISMS_Manual_v1.pdf', type: 'Document', controlId: 'A.5.1.1', controlName: 'InfoSec Policy', client: 'ABC Technologies', date: '06 Jul 2026', status: 'Pending Review', auditId: 'ISO-27001' },
-        { id: '2', fileName: 'Access_Provisioning_Logs.xlsx', type: 'Spreadsheet', controlId: 'A.9.2.1', controlName: 'Access Control', client: 'ABC Technologies', date: '08 Jul 2026', status: 'Under AI Analysis', auditId: 'ISO-27001' }
-      ],
-      findings: [
-        { id: '1', controlId: 'A.8.1.1', controlName: 'Asset Inventory', risk: 'Medium', status: 'Open', message: 'Asset inventory records are missing owner specifications.' }
-      ],
-      reports: [
-        { id: '1', name: 'ISO 27001 Stage 1 Audit Summary.pdf', period: 'FY 2026', status: 'Draft', date: '2026-07-15' }
-      ],
-      progress: { score: 62, completed: 8, total: 13 }
-    },
-    "SOC 2 Type II": {
-      stats: { assigned: 7, pending: 2, completed: 4, aiReview: 1 },
-      evidence: [
-        { id: '11', fileName: 'Access_Auth_Review_Q1.pdf', type: 'Document', controlId: 'CTRL-AC-01', controlName: 'User Access Authorization', client: 'ABC Technologies', date: '10 Jul 2026', status: 'Approved', auditId: 'SOC2' },
-        { id: '12', fileName: 'Database_KMS_Encryption.png', type: 'Image', controlId: 'CTRL-EN-01', controlName: 'Encryption at Rest', client: 'ABC Technologies', date: '12 Jul 2026', status: 'Pending Review', auditId: 'SOC2' }
-      ],
-      findings: [
-        { id: '11', controlId: 'CTRL-AC-02', controlName: 'MFA Configuration', risk: 'High', status: 'Open', message: 'MFA is not enforced for external console access.' }
-      ],
-      reports: [
-        { id: '11', name: 'SOC 2 Type II Interim Assessment.pdf', period: 'Q2 2026', status: 'Approved', date: '2026-06-30' }
-      ],
-      progress: { score: 57, completed: 4, total: 7 }
-    },
-    "SEBI CSCRF": {
-      stats: { assigned: 4, pending: 0, completed: 4, aiReview: 0 },
-      evidence: [
-        { id: '21', fileName: 'SEBI_CISO_Charter.pdf', type: 'Document', controlId: 'SEBI-GV-01', controlName: 'Security Governance Charter', client: 'ABC Technologies', date: '05 Jul 2026', status: 'Approved', auditId: 'SEBI' }
-      ],
-      findings: [],
-      reports: [
-        { id: '21', name: 'SEBI CSCRF Final Evaluation.pdf', period: 'FY 2025-26', status: 'Approved', date: '2026-07-01' }
-      ],
-      progress: { score: 100, completed: 4, total: 4 }
-    }
-  },
-  "XYZ Finance": {
-    "SOC 2 Type II": {
-      stats: { assigned: 7, pending: 1, completed: 5, aiReview: 1 },
-      evidence: [
-        { id: '31', fileName: 'XYZ_MFA_Settings.png', type: 'Image', controlId: 'CTRL-AC-02', controlName: 'MFA Configuration', client: 'XYZ Finance', date: '05 Jul 2026', status: 'Pending Review', auditId: 'SOC2' }
-      ],
-      findings: [],
-      reports: [],
-      progress: { score: 71, completed: 5, total: 7 }
-    },
-    "SEBI CSCRF": {
-      stats: { assigned: 4, pending: 2, completed: 2, aiReview: 0 },
-      evidence: [
-        { id: '41', fileName: 'VAPT_Scope_Approval.pdf', type: 'Document', controlId: 'SEBI-DE-04', controlName: 'VAPT Testing', client: 'XYZ Finance', date: '08 Jul 2026', status: 'Pending Review', auditId: 'SEBI' }
-      ],
-      findings: [],
-      reports: [],
-      progress: { score: 50, completed: 2, total: 4 }
-    },
-    "RBI Cyber Security": {
-      stats: { assigned: 1, pending: 1, completed: 0, aiReview: 0 },
-      evidence: [],
-      findings: [],
-      reports: [],
-      progress: { score: 0, completed: 0, total: 1 }
-    }
-  },
-  "Nova Logistics": {
-    "ISO 27001": {
-      stats: { assigned: 13, pending: 5, completed: 6, aiReview: 2 },
-      evidence: [
-        { id: '51', fileName: 'Scope_Definition_v1.pdf', type: 'Document', controlId: 'A.5.1', controlName: 'Scope Definitions', client: 'Nova Logistics', date: '10 Jul 2026', status: 'Pending Review', auditId: 'ISO-27001' }
-      ],
-      findings: [],
-      reports: [],
-      progress: { score: 46, completed: 6, total: 13 }
-    },
-    "PCI DSS": {
-      stats: { assigned: 12, pending: 3, completed: 8, aiReview: 1 },
-      evidence: [
-        { id: '61', fileName: 'Cardholder_Data_Flows.png', type: 'Image', controlId: 'PCI-1.1', controlName: 'Network Diagrams', client: 'Nova Logistics', date: '12 Jul 2026', status: 'Approved', auditId: 'PCI' }
-      ],
-      findings: [],
-      reports: [],
-      progress: { score: 66, completed: 8, total: 12 }
-    }
-  },
-  "Quantum Retail": {
-    "PCI DSS": {
-      stats: { assigned: 12, pending: 6, completed: 4, aiReview: 2 },
-      evidence: [],
-      findings: [],
-      reports: [],
-      progress: { score: 33, completed: 4, total: 12 }
-    },
-    "HIPAA": {
-      stats: { assigned: 8, pending: 4, completed: 3, aiReview: 1 },
-      evidence: [],
-      findings: [],
-      reports: [],
-      progress: { score: 37, completed: 3, total: 8 }
-    }
-  },
-  "BioHealth Solutions": {
-    "HIPAA": {
-      stats: { assigned: 8, pending: 2, completed: 5, aiReview: 1 },
-      evidence: [],
-      findings: [],
-      reports: [],
-      progress: { score: 62, completed: 5, total: 8 }
-    },
-    "ISO 27001": {
-      stats: { assigned: 13, pending: 4, completed: 7, aiReview: 2 },
-      evidence: [],
-      findings: [],
-      reports: [],
-      progress: { score: 53, completed: 7, total: 13 }
-    }
-  }
-};
 
-const clientAuditsMapping = {
-  "ABC Technologies": ["ISO 27001", "SOC 2 Type II", "SEBI CSCRF"],
-  "XYZ Finance": ["SOC 2 Type II", "SEBI CSCRF", "RBI Cyber Security"],
-  "Nova Logistics": ["ISO 27001", "PCI DSS"],
-  "Quantum Retail": ["PCI DSS", "HIPAA"],
-  "BioHealth Solutions": ["HIPAA", "ISO 27001"]
-};
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Monorepo states
-  const [assignedClients, setAssignedClients] = useState([
-    "ABC Technologies",
-    "XYZ Finance",
-    "Nova Logistics",
-    "Quantum Retail",
-    "BioHealth Solutions"
-  ]);
-  const [selectedClient, setSelectedClient] = useState("ABC Technologies");
-  const [selectedAudit, setSelectedAudit] = useState("ISO 27001");
-  const [auditsData, setAuditsData] = useState(() => {
-    const saved = localStorage.getItem('auditor_audits_data');
-    return saved ? JSON.parse(saved) : defaultAuditsData;
-  });
+  const [assignedClients, setAssignedClients] = useState([]);
+  const [clientAuditsMappingState, setClientAuditsMapping] = useState({});
+  const [selectedClient, setSelectedClient] = useState("");
+  const [selectedAudit, setSelectedAudit] = useState("");
+  const [auditsData, setAuditsData] = useState({});
+  // Keep report history in memory only; PostgreSQL is the single source of truth
+  const [auditReports, setAuditReports] = useState({});
+
+  const clearAuditorLocalCache = () => {
+    try {
+      localStorage.removeItem('auditor_audits_data');
+      localStorage.removeItem('cyberaries_audit_reports');
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (key && (key.startsWith('auditor_eval_') || key.startsWith('auditor_evaluations_store_'))) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+    } catch {
+      /* ignore storage errors */
+    }
+  };
+
+  // Listen for global auditor session expiration
+  useEffect(() => {
+    const handleExpired = () => {
+      setUser(null);
+      setAssignedClients([]);
+      setClientAuditsMapping({});
+      setSelectedClient('');
+      setSelectedAudit('');
+      setAuditsData({});
+      setAuditReports({});
+      clearAuditorLocalCache();
+    };
+    window.addEventListener('auditor_session_expired', handleExpired);
+    return () => window.removeEventListener('auditor_session_expired', handleExpired);
+  }, []);
+
+  useEffect(() => {
+    const loadRealData = async () => {
+      if (!user) return;
+      try {
+        const companiesList = await api.getCompanies();
+        const frameworksList = await api.getAuditFrameworks();
+        const controlsList = await api.getAuditControls();
+
+        const isAuditorOrAdmin = user.role === 'admin';
+        const myFrameworkIds = new Set();
+        frameworksList.forEach(fw => {
+          const isFwAssigned = (fw.assigned_auditors || []).includes(user.id);
+          if (isFwAssigned || isAuditorOrAdmin) {
+            myFrameworkIds.add(fw.id);
+          }
+        });
+        controlsList.forEach(ctrl => {
+          if (ctrl.assigned_to === user.id || isAuditorOrAdmin) {
+            myFrameworkIds.add(ctrl.framework_id);
+          }
+        });
+
+        const newAssignedClients = new Set();
+        const newClientAuditsMapping = {};
+        const newAuditsData = {};
+
+        const companyMap = {};
+        companiesList.forEach(c => { companyMap[c.id] = c.company_name; });
+
+        if (user.company_id && companyMap[user.company_id]) {
+          const directCompanyName = companyMap[user.company_id];
+          newAssignedClients.add(directCompanyName);
+          if (!newClientAuditsMapping[directCompanyName]) {
+            newClientAuditsMapping[directCompanyName] = [];
+          }
+        }
+
+        for (const fw of frameworksList) {
+          if (!myFrameworkIds.has(fw.id)) continue;
+
+          const cid = fw.companyID || fw.company_id;
+          const companyName = companyMap[cid] || cid;
+          const auditName = fw.audit_name || fw.auditName;
+
+          newAssignedClients.add(companyName);
+
+          if (!newClientAuditsMapping[companyName]) {
+            newClientAuditsMapping[companyName] = [];
+          }
+          if (!newClientAuditsMapping[companyName].includes(auditName)) {
+            newClientAuditsMapping[companyName].push(auditName);
+          }
+
+          if (!newAuditsData[companyName]) {
+            newAuditsData[companyName] = {};
+          }
+
+          const fwControls = controlsList.filter(c => c.framework_id === fw.id);
+          const isFwAssigned = (fw.assigned_auditors || []).includes(user.id);
+          const assignedControls = fwControls.filter(c =>
+            c.assigned_to === user.id ||
+            isAuditorOrAdmin ||
+            (!c.assigned_to && isFwAssigned) ||
+            (!c.assigned_to && (fw.assigned_auditors || []).length === 0)
+          );
+
+          // Stable canonical sorting: guarantees controls never jump on status update, file upload, or evaluation
+          assignedControls.sort((a, b) => {
+            const timeA = new Date(a.control?.created_at || a.created_at || 0).getTime();
+            const timeB = new Date(b.control?.created_at || b.created_at || 0).getTime();
+            if (timeA !== timeB) return timeA - timeB;
+            const codeA = String(a.control?.control_id || a.control_id || a.id);
+            const codeB = String(b.control?.control_id || b.control_id || b.id);
+            return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
+          });
+
+          let pending = 0;
+          let completed = 0;
+          let aiReview = 0;
+
+          assignedControls.forEach(c => {
+             if (c.status === "Pending Review") pending++;
+             else if (c.status === "Completed" || c.status === "Approved") completed++;
+             else if (c.status === "Under AI Analysis") aiReview++;
+          });
+
+          let mappedEvidence = [];
+          const assignedControlIds = assignedControls.map(c => c.id);
+          
+          if (assignedControlIds.length > 0) {
+            try {
+              const batchEvidence = await api.getEvidenceBatch(assignedControlIds);
+              for (const link of batchEvidence) {
+                const ev = link.evidence_item;
+                const ac = assignedControls.find(c => c.id === link.audit_control_id);
+                if (ev && ac) {
+                  mappedEvidence.push({
+                    id: ev.id,
+                    fileName: ev.file_name,
+                    client: ev.user?.name || companyName,
+                    controlId: (ac.control?.framework_rules && ac.control.framework_rules.length > 0) ? ac.control.framework_rules.join(', ') : (ac.control?.control_id || ac.control_id),
+                    controlDesc: ac.control?.control_desc || 'No description available',
+                    date: new Date(ev.created_at).toLocaleDateString(),
+                    status: ev.status,
+                    auditor_notes: ev.auditor_notes || '',
+                    reviewed_by: ev.reviewed_by || null,
+                    reviewed_at: ev.reviewed_at ? new Date(ev.reviewed_at).toLocaleDateString() : null,
+                  });
+                }
+              }
+            } catch (err) {
+              console.error("Failed to fetch batch evidence", err);
+            }
+          }
+
+          newAuditsData[companyName][auditName] = {
+            framework_id: fw.id,
+            company_id: cid,
+            status: fw.status || 'Pending',
+            controls: assignedControls,
+            stats: {
+              assigned: assignedControls.length,
+              pending,
+              completed,
+              aiReview
+            },
+            evidence: mappedEvidence,
+            findings: [],
+            reports: (auditReports && auditReports[fw.id]) ? auditReports[fw.id] : [],
+            progress: {
+              score: assignedControls.length ? Math.round((completed / assignedControls.length) * 100) : 0,
+              completed: completed,
+              total: assignedControls.length
+            }
+          };
+        }
+
+        const assignedArray = Array.from(newAssignedClients);
+        setAssignedClients(assignedArray);
+        setClientAuditsMapping(newClientAuditsMapping);
+        setAuditsData(newAuditsData);
+
+        if (assignedArray.length > 0) {
+          const firstClient = assignedArray[0];
+          setSelectedClient(firstClient);
+          if (newClientAuditsMapping[firstClient] && newClientAuditsMapping[firstClient].length > 0) {
+            setSelectedAudit(newClientAuditsMapping[firstClient][0]);
+          }
+        } else {
+          setSelectedClient("");
+          setSelectedAudit("");
+        }
+
+      } catch (err) {
+        console.warn("[CyberAries] Auditor data loading from backend:", err.message);
+        setAssignedClients([]);
+        setClientAuditsMapping({});
+        setAuditsData({});
+        setSelectedClient("");
+        setSelectedAudit("");
+      }
+    };
+
+    loadRealData();
+  }, [user]);
 
   useEffect(() => {
     // Check for existing session in localStorage on mount
     const storedUser = localStorage.getItem('cyberaries_user');
-    if (storedUser) {
+    const storedToken = localStorage.getItem('cyberaries_token');
+    if (storedUser && storedToken && storedToken.split('.').length === 3) {
       try {
-        setUser(JSON.parse(storedUser));
+        const parsed = JSON.parse(storedUser);
+        const role = (parsed?.role || '').toLowerCase();
+        if (role === 'auditor' || role === 'admin') {
+          setUser(parsed);
+        } else {
+          localStorage.removeItem('cyberaries_user');
+          localStorage.removeItem('cyberaries_token');
+        }
       } catch (e) {
         localStorage.removeItem('cyberaries_user');
+        localStorage.removeItem('cyberaries_token');
       }
+    } else {
+      localStorage.removeItem('cyberaries_user');
+      localStorage.removeItem('cyberaries_token');
     }
     setIsLoading(false);
   }, []);
@@ -174,7 +250,7 @@ export const AuthProvider = ({ children }) => {
     if (assignedClients.includes(clientName)) {
       setSelectedClient(clientName);
       // Auto select first audit of new client
-      const clientAudits = clientAuditsMapping[clientName] || [];
+      const clientAudits = clientAuditsMappingState[clientName] || [];
       if (clientAudits.length > 0) {
         setSelectedAudit(clientAudits[0]);
       }
@@ -182,21 +258,83 @@ export const AuthProvider = ({ children }) => {
   };
 
   const switchAudit = (auditName) => {
-    const clientAudits = clientAuditsMapping[selectedClient] || [];
+    const clientAudits = clientAuditsMappingState[selectedClient] || [];
     if (clientAudits.includes(auditName)) {
       setSelectedAudit(auditName);
     }
   };
 
-  const updateEvidenceStatus = (evidenceId, newStatus) => {
+  const updateEvidenceStatus = async (evidenceId, newStatus, clientFeedback = null) => {
+    await api.updateEvidenceStatus(evidenceId, newStatus, user?.id, clientFeedback);
+
     setAuditsData(prev => {
       const clientData = prev[selectedClient] || {};
       const auditData = clientData[selectedAudit] || {};
       const list = auditData.evidence || [];
-      
+
       const updatedList = list.map(ev => {
         if (ev.id === evidenceId) {
-          return { ...ev, status: newStatus };
+          return {
+            ...ev,
+            status: newStatus,
+            ...(clientFeedback !== null ? { client_feedback: clientFeedback } : {})
+          };
+        }
+        return ev;
+      });
+
+      return {
+        ...prev,
+        [selectedClient]: {
+          ...clientData,
+          [selectedAudit]: {
+            ...auditData,
+            evidence: updatedList
+          }
+        }
+      };
+    });
+  };
+
+  const updateEvidenceNotes = async (evidenceId, notes) => {
+    await api.updateEvidenceNotes(evidenceId, notes);
+
+    setAuditsData(prev => {
+      const clientData = prev[selectedClient] || {};
+      const auditData = clientData[selectedAudit] || {};
+      const list = auditData.evidence || [];
+
+      const updatedList = list.map(ev => {
+        if (ev.id === evidenceId) {
+          return { ...ev, auditor_notes: notes };
+        }
+        return ev;
+      });
+
+      return {
+        ...prev,
+        [selectedClient]: {
+          ...clientData,
+          [selectedAudit]: {
+            ...auditData,
+            evidence: updatedList
+          }
+        }
+      };
+    });
+  };
+
+  const updateClientFeedback = async (evidenceId, feedback) => {
+    await api.updateClientFeedback(evidenceId, feedback);
+
+    setAuditsData(prev => {
+      const clientData = prev[selectedClient] || {};
+      const auditData = clientData[selectedAudit] || {};
+      const list = auditData.evidence || [];
+
+      const updatedList = list.map(ev => {
+        if (ev.id === evidenceId) {
+          return { ...ev, client_feedback: feedback };
         }
         return ev;
       });
@@ -218,13 +356,19 @@ export const AuthProvider = ({ children }) => {
     setIsLoading(true);
     try {
       const response = await api.login(email, password);
-      
+      const role = (response.user?.role || '').toLowerCase();
+      if (role !== 'auditor' && role !== 'admin') {
+        setIsLoading(false);
+        return { success: false, error: 'Access denied. Auditor or Administrator role required.' };
+      }
+
       const userData = {
         id: response.user.id,
         email: response.user.email,
         name: response.user.name,
         username: response.user.username,
         role: response.user.role,
+        company_id: response.user.company_id,
         token: response.access_token,
       };
 
@@ -232,29 +376,241 @@ export const AuthProvider = ({ children }) => {
       localStorage.setItem('cyberaries_token', response.access_token);
       setUser(userData);
       setIsLoading(false);
-      
+
       return { success: true };
     } catch (err) {
       setIsLoading(false);
       console.error('[CyberAries] Auditor login failed:', err.response?.data?.detail || err.message);
-      return { success: false, error: err.response?.data?.detail || 'Invalid credentials' };
+      return { success: false, error: err.response?.data?.detail || 'Invalid credentials or server unreachable' };
     }
   };
 
   const logout = () => {
     localStorage.removeItem('cyberaries_user');
     localStorage.removeItem('cyberaries_token');
+    clearAuditorLocalCache();
     setUser(null);
+    setAssignedClients([]);
+    setClientAuditsMapping({});
+    setSelectedClient('');
+    setSelectedAudit('');
+    setAuditsData({});
+    setAuditReports({});
+  };
+
+  const saveControlEvaluation = async (controlId, evaluationData, isSubmitted = false) => {
+    const auditorId = user?.id;
+    const storageKey = auditorId ? `auditor_eval_${auditorId}_${controlId}` : null;
+    const payload = {
+      ...evaluationData,
+      controlId,
+      auditorId,
+      auditorName: user?.name || 'Auditor',
+      isSubmitted,
+      isDraft: !isSubmitted,
+      updatedAt: new Date().toISOString(),
+    };
+
+    // 1. Persist draft snapshot to localStorage when user id is available
+    if (storageKey && auditorId) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(payload));
+        const regKey = `auditor_evaluations_store_${auditorId}`;
+        const existingReg = JSON.parse(localStorage.getItem(regKey) || '{}');
+        existingReg[controlId] = payload;
+        localStorage.setItem(regKey, JSON.stringify(existingReg));
+      } catch (e) {
+        console.error("Failed to save evaluation to localStorage", e);
+      }
+    }
+
+    // 2. Persist to backend
+    const idToUpdate = evaluationData.auditControlId || controlId;
+    if (idToUpdate) {
+      const backendPayload = {
+        compliance_status: evaluationData.complianceStatus || null,
+        risk_rating: evaluationData.riskRating || null,
+        similar_issue: evaluationData.similarIssue === 'Yes' ? true : (evaluationData.similarIssue === 'No' ? false : null),
+        root_cause_analysis: evaluationData.rootCause || null,
+        impact_analysis: evaluationData.impactAnalysis || null,
+        recommendation: evaluationData.recommendations || null,
+        remediation_days: evaluationData.remediationDays ? Number(evaluationData.remediationDays) : null,
+        management_response: evaluationData.managementResponse || null,
+        auditor_notes: evaluationData.auditorNotes || null,
+        is_draft: !isSubmitted,
+      };
+      let syncedFrameworkStatus = null;
+      let updatedControlFromApi = null;
+      if (api.evaluateAuditControl) {
+        updatedControlFromApi = await api.evaluateAuditControl(idToUpdate, backendPayload);
+        const fwId = auditsData[selectedClient]?.[selectedAudit]?.framework_id;
+        if (fwId && api.getAuditFrameworkById) {
+          const refreshedFw = await api.getAuditFrameworkById(fwId).catch(() => null);
+          if (refreshedFw?.status) syncedFrameworkStatus = refreshedFw.status;
+        }
+      } else if (api.updateAuditControl) {
+        updatedControlFromApi = await api.updateAuditControl(idToUpdate, {
+          status: isSubmitted ? (evaluationData.complianceStatus || 'Completed') : 'In Progress',
+          evaluation: payload
+        });
+      }
+
+      // 3. Update active audit controls & stats in real-time using backend truth
+      setAuditsData(prev => {
+        const clientData = prev[selectedClient] || {};
+        const auditData = clientData[selectedAudit] || {};
+        const controls = auditData.controls || [];
+        const targetId = updatedControlFromApi?.id || evaluationData.auditControlId || controlId;
+
+        const updatedControls = controls.map(c => {
+          if (
+            String(c.id) === String(targetId) ||
+            String(c.control_id) === String(controlId) ||
+            String(c.control?.id) === String(controlId) ||
+            String(c.control?.control_id) === String(controlId)
+          ) {
+            return {
+              ...c,
+              compliance_status: updatedControlFromApi?.compliance_status ?? (evaluationData.complianceStatus || c.compliance_status),
+              risk_rating: updatedControlFromApi?.risk_rating ?? (evaluationData.riskRating || c.risk_rating),
+              status: updatedControlFromApi?.status || (evaluationData.complianceStatus ? 'Completed' : (isSubmitted ? 'Completed' : 'In Progress')),
+              evaluated_at: updatedControlFromApi?.evaluated_at ?? c.evaluated_at,
+              similar_issue: evaluationData.similarIssue === 'Yes' ? true : (evaluationData.similarIssue === 'No' ? false : null),
+              root_cause_analysis: evaluationData.rootCause || c.root_cause_analysis,
+              impact_analysis: evaluationData.impactAnalysis || c.impact_analysis,
+              recommendation: evaluationData.recommendations || c.recommendation,
+              remediation_days: evaluationData.remediationDays ? Number(evaluationData.remediationDays) : c.remediation_days,
+              management_response: evaluationData.managementResponse || c.management_response,
+              auditor_notes: evaluationData.auditorNotes || c.auditor_notes,
+            };
+          }
+          return c;
+        });
+
+        const total = updatedControls.length;
+        const completedCount = updatedControls.filter(
+          c => c.status === 'Completed' || c.status === 'Approved'
+        ).length;
+        return {
+          ...prev,
+          [selectedClient]: {
+            ...clientData,
+            [selectedAudit]: {
+              ...auditData,
+              status: syncedFrameworkStatus || auditData.status || 'Pending',
+              controls: updatedControls,
+              stats: {
+                ...(auditData.stats || {}),
+                assigned: total,
+                completed: completedCount,
+                pending: Math.max(0, total - completedCount)
+              },
+              progress: {
+                score: total ? Math.round((completedCount / total) * 100) : 0,
+                completed: completedCount,
+                total
+              }
+            }
+          }
+        };
+      });
+    }
+
+    return payload;
+  };
+
+  const getControlEvaluation = (controlId) => {
+    const auditorId = user?.id;
+    if (!auditorId) return null;
+    const storageKey = `auditor_eval_${auditorId}_${controlId}`;
+    try {
+      const stored = localStorage.getItem(storageKey);
+      if (stored) return JSON.parse(stored);
+    } catch (e) {
+      console.error("Failed to load evaluation from localStorage", e);
+    }
+    return null;
+  };
+
+  // Report state helpers (PostgreSQL is the single source of truth)
+  const syncReportsIntoAuditsData = (frameworkId, updater, nextFrameworkStatus = null) => {
+    setAuditsData(prev => {
+      const next = { ...prev };
+      for (const clientKey of Object.keys(next)) {
+        const clientAudits = { ...(next[clientKey] || {}) };
+        let changed = false;
+        for (const auditKey of Object.keys(clientAudits)) {
+          if (clientAudits[auditKey]?.framework_id === frameworkId) {
+            const currentReports = clientAudits[auditKey]?.reports || [];
+            const nextReports = typeof updater === 'function' ? updater(currentReports) : updater;
+            clientAudits[auditKey] = {
+              ...clientAudits[auditKey],
+              reports: nextReports,
+              ...(nextFrameworkStatus ? { status: nextFrameworkStatus } : {}),
+            };
+            changed = true;
+          }
+        }
+        if (changed) next[clientKey] = clientAudits;
+      }
+      return next;
+    });
+  };
+
+  const setFrameworkReports = (frameworkId, list) => {
+    if (!frameworkId) return;
+    const safeList = Array.isArray(list) ? list : [];
+    setAuditReports(prev => ({ ...prev, [frameworkId]: safeList }));
+    syncReportsIntoAuditsData(frameworkId, safeList);
+  };
+
+  const saveAuditReport = (frameworkId, report) => {
+    if (!frameworkId || !report) return;
+    const updater = (existing) => [report, ...existing.filter(r => r.id !== report.id)];
+    setAuditReports(prev => ({ ...prev, [frameworkId]: updater(prev[frameworkId] || []) }));
+    syncReportsIntoAuditsData(frameworkId, updater);
+  };
+
+  const updateAuditReportStatus = async (frameworkId, reportId, status) => {
+    if (!frameworkId || !reportId) return null;
+    const res = await api.updateAuditReportStatus(frameworkId, reportId, status);
+    const updatedReport = res?.report || null;
+    const updater = (existing) => existing.map(r =>
+      r.id === reportId ? { ...r, ...(updatedReport || {}), status } : r
+    );
+    setAuditReports(prev => ({ ...prev, [frameworkId]: updater(prev[frameworkId] || []) }));
+    syncReportsIntoAuditsData(frameworkId, updater, res?.framework_status || null);
+    return res;
+  };
+
+  const deleteAuditReport = async (frameworkId, reportId) => {
+    if (!frameworkId || !reportId) return null;
+    const res = await api.deleteAuditReport(frameworkId, reportId);
+    const updater = (existing) => existing.filter(r => r.id !== reportId);
+    setAuditReports(prev => ({ ...prev, [frameworkId]: updater(prev[frameworkId] || []) }));
+    syncReportsIntoAuditsData(frameworkId, updater, res?.framework_status || null);
+    return res;
   };
 
   // Get active selected data
   const clientData = auditsData[selectedClient] || {};
-  const activeAuditData = clientData[selectedAudit] || {
+  const rawAuditData = clientData[selectedAudit] || {
+    framework_id: null,
+    company_id: null,
+    status: 'Pending',
     stats: { assigned: 0, pending: 0, completed: 0, aiReview: 0 },
+    controls: [],
     evidence: [],
     findings: [],
     reports: [],
     progress: { score: 0, completed: 0, total: 0 }
+  };
+  const activeFwId = rawAuditData.framework_id;
+  const activeAuditData = {
+    ...rawAuditData,
+    reports: (activeFwId && Object.prototype.hasOwnProperty.call(auditReports, activeFwId))
+      ? auditReports[activeFwId]
+      : (rawAuditData.reports || [])
   };
 
   const value = {
@@ -262,7 +618,7 @@ export const AuthProvider = ({ children }) => {
     isAuthenticated: !!user,
     isLoading,
     assignedClients,
-    clientAuditsMapping,
+    clientAuditsMapping: clientAuditsMappingState,
     selectedClient,
     selectedAudit,
     activeAuditData,
@@ -270,6 +626,14 @@ export const AuthProvider = ({ children }) => {
     switchClient,
     switchAudit,
     updateEvidenceStatus,
+    updateEvidenceNotes,
+    updateClientFeedback,
+    saveControlEvaluation,
+    getControlEvaluation,
+    setFrameworkReports,
+    saveAuditReport,
+    updateAuditReportStatus,
+    deleteAuditReport,
     login,
     logout
   };

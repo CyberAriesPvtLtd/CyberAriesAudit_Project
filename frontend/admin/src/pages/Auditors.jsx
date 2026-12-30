@@ -2,16 +2,17 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import ExcelTable from '../components/ExcelTable';
 import Modal from '../components/Modal';
-import { ShieldAlert, CheckCircle, UserCheck, Trash2, Shield } from 'lucide-react';
+import { ShieldAlert, UserCheck, Trash2, AlertCircle } from 'lucide-react';
 
 export default function Auditors() {
-  const { 
-    auditors, 
-    addAuditor, 
-    audits, 
+  const {
+    auditors,
+    addAuditor,
+    deleteUserAccount,
+    audits,
     companies,
-    assignClientToAuditor, 
-    removeClientFromAuditor 
+    assignClientToAuditor,
+    removeClientFromAuditor,
   } = useApp();
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -21,20 +22,39 @@ export default function Auditors() {
     username: '',
     password: '',
     confirmPassword: '',
-    status: 'Active'
   });
 
-  // Modal states for multi-client assignments
   const [selectedAuditor, setSelectedAuditor] = useState(null);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [isRemoveModalOpen, setIsRemoveModalOpen] = useState(false);
-
-  // Form state
   const [selectedCompany, setSelectedCompany] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const getAuditorClients = (auditorName) => {
-    const list = audits.filter(a => a.auditor === auditorName).map(a => a.company);
+  const getAuditorClients = (auditorIdentifier) => {
+    const auditorObj = auditors.find(
+      (a) => a.name === auditorIdentifier || a.id === auditorIdentifier
+    );
+    const auditorName = auditorObj ? auditorObj.name : auditorIdentifier;
+    const auditorId = auditorObj ? auditorObj.id : null;
+
+    const list = audits
+      .filter(
+        (a) =>
+          (a.auditors || []).includes(auditorName) ||
+          a.auditor === auditorName ||
+          (auditorId && (a.assigned_auditors || []).includes(auditorId))
+      )
+      .map((a) => a.company)
+      .filter((c) => c && c !== 'Unknown Company');
+
+    if (auditorObj?.company_id) {
+      const directCompany = companies.find((c) => c.id === auditorObj.company_id);
+      if (directCompany && !list.includes(directCompany.name)) {
+        list.push(directCompany.name);
+      }
+    }
+
     return [...new Set(list)];
   };
 
@@ -46,106 +66,129 @@ export default function Auditors() {
   const handleAssignClient = (auditor) => {
     setSelectedAuditor(auditor);
     setSelectedCompany('');
+    setErrorMsg('');
     setIsAssignModalOpen(true);
   };
 
   const handleRemoveClient = (auditor) => {
     setSelectedAuditor(auditor);
+    setErrorMsg('');
     setIsRemoveModalOpen(true);
   };
 
+  const handleDeleteAuditor = async (auditor) => {
+    if (!window.confirm(`Delete auditor "${auditor.name}" (${auditor.username})?`)) return;
+    setErrorMsg('');
+    try {
+      await deleteUserAccount(auditor.id, auditor.name);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || err.message || 'Failed to delete auditor.');
+    }
+  };
+
   const columns = [
-    { header: 'ID', accessor: 'id', sortable: true },
+    { header: 'ID', accessor: 'displayId', sortable: true },
     { header: 'Full Name', accessor: 'name', sortable: true },
     { header: 'Official Email', accessor: 'email', sortable: true },
     { header: 'Username', accessor: 'username', sortable: true },
-    { 
-      header: 'Assigned Clients', 
-      accessor: 'clientsCount', 
+    {
+      header: 'Assigned Clients',
+      accessor: 'clientsCount',
       sortable: false,
       cell: (row) => {
         const count = getAuditorClients(row.name).length;
         const badgeLabel = count === 1 ? '1 Client' : `${count} Clients`;
         return (
-          <button 
-            className="badge badge-active" 
-            style={{ 
-              border: 'none', 
+          <button
+            className="badge badge-active"
+            style={{
+              border: 'none',
               cursor: 'pointer',
               fontWeight: '600',
               padding: '6px 12px',
-              borderRadius: '12px'
+              borderRadius: '12px',
             }}
             onClick={() => handleViewClients(row)}
           >
             {badgeLabel}
           </button>
         );
-      }
+      },
     },
-    { 
-      header: 'Assigned Audits', 
-      accessor: 'assignments', 
+    {
+      header: 'Assigned Audits',
+      accessor: 'assignments',
       sortable: false,
       cell: (row) => {
-        const auditCount = audits.filter(a => a.auditor === row.name).length;
+        const auditCount = audits.filter(
+          (a) =>
+            (a.auditors || []).includes(row.name) ||
+            a.auditor === row.name ||
+            (row.id && (a.assigned_auditors || []).includes(row.id))
+        ).length;
         const badgeLabel = auditCount === 1 ? '1 Audit' : `${auditCount} Audits`;
         return (
-          <button 
-            className="badge badge-completed" 
-            style={{ 
-              border: 'none', 
+          <button
+            className="badge badge-completed"
+            style={{
+              border: 'none',
               cursor: 'pointer',
               fontWeight: '600',
               padding: '6px 12px',
               borderRadius: '12px',
               backgroundColor: '#E6F4EA',
-              color: '#137333'
+              color: '#137333',
             }}
             onClick={() => handleViewClients(row)}
           >
             {badgeLabel}
           </button>
         );
-      }
+      },
     },
-    { header: 'Status', accessor: 'status', sortable: true, isStatus: true },
-  ];
-
-  const filterOptions = [
-    { label: 'Status', key: 'status', options: ['Active', 'Inactive'] }
+    { header: 'Created Date', accessor: 'createdDate', sortable: true },
   ];
 
   const tableActions = [
-    { label: 'View Assigned Clients', onClick: (row) => handleViewClients(row) },
-    { label: 'View Assigned Audits', onClick: (row) => handleViewClients(row) },
+    { label: 'View Assigned Clients & Audits', onClick: (row) => handleViewClients(row) },
     { label: 'Assign Client', onClick: (row) => handleAssignClient(row) },
     { label: 'Remove Client', onClick: (row) => handleRemoveClient(row) },
+    { label: 'Delete Auditor', onClick: (row) => handleDeleteAuditor(row) },
   ];
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setErrorMsg('');
     if (!formData.name || !formData.email || !formData.username || !formData.password || !formData.confirmPassword) {
-      alert('All fields are required.');
+      setErrorMsg('All fields are required.');
       return;
     }
     if (formData.password !== formData.confirmPassword) {
-      alert('Passwords do not match.');
+      setErrorMsg('Passwords do not match.');
       return;
     }
-    addAuditor(formData);
-    setFormData({ name: '', email: '', username: '', password: '', confirmPassword: '', status: 'Active' });
-    setIsCreateModalOpen(false);
+    try {
+      await addAuditor(formData);
+      setFormData({ name: '', email: '', username: '', password: '', confirmPassword: '' });
+      setIsCreateModalOpen(false);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || err.message || 'Failed to create auditor.');
+    }
   };
 
-  const handleAssignSubmit = (e) => {
+  const handleAssignSubmit = async (e) => {
     e.preventDefault();
+    setErrorMsg('');
     if (!selectedCompany) {
-      alert('Please select a company to assign.');
+      setErrorMsg('Please select a company to assign.');
       return;
     }
-    assignClientToAuditor(selectedAuditor.name, selectedCompany);
-    setIsAssignModalOpen(false);
+    try {
+      await assignClientToAuditor(selectedAuditor.name, selectedCompany);
+      setIsAssignModalOpen(false);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || err.message || 'Failed to assign client.');
+    }
   };
 
   return (
@@ -153,19 +196,31 @@ export default function Auditors() {
       <div className="page-header">
         <div className="page-title-section">
           <h1 className="page-title">Compliance Auditors</h1>
-          <p className="page-subtitle">Manage staff auditors, security engineers, assessors, and expertise frameworks.</p>
+          <p className="page-subtitle">Manage staff auditors and their assigned client companies/audits.</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setIsCreateModalOpen(true)}>
+        <button
+          className="btn btn-primary"
+          onClick={() => {
+            setErrorMsg('');
+            setIsCreateModalOpen(true);
+          }}
+        >
           + Create Auditor
         </button>
       </div>
 
+      {errorMsg && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 16px', marginBottom: '16px', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626', borderRadius: '8px', fontSize: '13.5px' }}>
+          <AlertCircle size={16} />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
       <ExcelTable
         columns={columns}
         data={auditors}
-        searchPlaceholder="Search by name, email, username..."
-        searchKeys={['name', 'email', 'username']}
-        filterOptions={filterOptions}
+        searchPlaceholder="Search by ID, name, email, username..."
+        searchKeys={['displayId', 'name', 'email', 'username']}
         actions={tableActions}
         tableName="Auditors_Registry"
       />
@@ -178,7 +233,7 @@ export default function Auditors() {
             <input
               type="text"
               className="form-input"
-              placeholder="e.g. Christian Wolff"
+              placeholder="e.g. Rohan Verma"
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               required
@@ -202,7 +257,7 @@ export default function Auditors() {
             <input
               type="text"
               className="form-input"
-              placeholder="e.g. c_wolff"
+              placeholder="e.g. r_verma"
               value={formData.username}
               onChange={(e) => setFormData({ ...formData, username: e.target.value })}
               required
@@ -235,19 +290,6 @@ export default function Auditors() {
             </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Status</label>
-            <select
-              className="form-input"
-              value={formData.status}
-              onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-              required
-            >
-              <option value="Active">Active</option>
-              <option value="Inactive">Inactive</option>
-            </select>
-          </div>
-
           <div className="modal-footer" style={{ margin: '24px -24px -24px -24px' }}>
             <button type="button" className="btn btn-secondary" onClick={() => setIsCreateModalOpen(false)}>
               Cancel
@@ -271,19 +313,25 @@ export default function Auditors() {
             <div>
               <h3 style={{ fontSize: '15px', fontWeight: '700', marginBottom: '12px', color: 'var(--text-primary)' }}>Assigned Companies</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
-                {getAuditorClients(selectedAuditor.name).map(comp => {
-                  const companyAudits = audits.filter(a => a.company === comp && a.auditor === selectedAuditor.name);
+                {getAuditorClients(selectedAuditor.name).map((comp) => {
+                  const companyAudits = audits.filter(
+                    (a) =>
+                      a.company === comp &&
+                      ((a.auditors || []).includes(selectedAuditor.name) ||
+                        a.auditor === selectedAuditor.name ||
+                        (selectedAuditor.id && (a.assigned_auditors || []).includes(selectedAuditor.id)))
+                  );
                   return (
-                    <div 
-                      key={comp} 
-                      style={{ 
-                        display: 'flex', 
+                    <div
+                      key={comp}
+                      style={{
+                        display: 'flex',
                         flexDirection: 'column',
-                        gap: '4px', 
-                        padding: '12px 14px', 
-                        backgroundColor: 'var(--bg-hover)', 
+                        gap: '4px',
+                        padding: '12px 14px',
+                        backgroundColor: 'var(--bg-hover)',
                         borderRadius: 'var(--radius-md)',
-                        border: '1px solid var(--border-color)'
+                        border: '1px solid var(--border-color)',
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -293,7 +341,10 @@ export default function Auditors() {
                         </span>
                       </div>
                       <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
-                        Frameworks: {companyAudits.map(a => a.rulebook).join(', ')}
+                        Frameworks:{' '}
+                        {companyAudits.length > 0
+                          ? companyAudits.map((a) => `${a.framework}${a.category ? ` (${a.category})` : ''}`).join(', ')
+                          : 'Direct company assignment (no framework audits yet)'}
                       </div>
                     </div>
                   );
@@ -333,14 +384,10 @@ export default function Auditors() {
                 required
               >
                 <option value="">Select company</option>
-                {companies.map(comp => {
+                {companies.map((comp) => {
                   const alreadyAssigned = getAuditorClients(selectedAuditor.name).includes(comp.name);
                   return (
-                    <option 
-                      key={comp.id} 
-                      value={comp.name} 
-                      disabled={alreadyAssigned}
-                    >
+                    <option key={comp.id} value={comp.name} disabled={alreadyAssigned}>
                       {comp.name} {alreadyAssigned ? '(Already Assigned)' : ''}
                     </option>
                   );
@@ -370,34 +417,38 @@ export default function Auditors() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {getAuditorClients(selectedAuditor.name).map(comp => (
-                <div 
-                  key={comp} 
-                  style={{ 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    justifyContent: 'space-between', 
-                    padding: '10px 14px', 
-                    backgroundColor: 'var(--bg-hover)', 
+              {getAuditorClients(selectedAuditor.name).map((comp) => (
+                <div
+                  key={comp}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '10px 14px',
+                    backgroundColor: 'var(--bg-hover)',
                     borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--border-color)' 
+                    border: '1px solid var(--border-color)',
                   }}
                 >
                   <span style={{ fontWeight: '600', fontSize: '13.5px', color: 'var(--text-primary)' }}>{comp}</span>
-                  <button 
-                    className="btn btn-outline" 
-                    style={{ 
-                      padding: '4px 10px', 
-                      fontSize: '12px', 
-                      color: 'var(--primary)', 
+                  <button
+                    className="btn btn-outline"
+                    style={{
+                      padding: '4px 10px',
+                      fontSize: '12px',
+                      color: 'var(--primary)',
                       borderColor: 'var(--primary)',
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '4px'
+                      gap: '4px',
                     }}
-                    onClick={() => {
+                    onClick={async () => {
                       if (window.confirm(`Are you sure you want to remove ${comp} from ${selectedAuditor.name}?`)) {
-                        removeClientFromAuditor(selectedAuditor.name, comp);
+                        try {
+                          await removeClientFromAuditor(selectedAuditor.name, comp);
+                        } catch (err) {
+                          setErrorMsg(err.response?.data?.detail || err.message || 'Failed to remove client.');
+                        }
                       }
                     }}
                   >

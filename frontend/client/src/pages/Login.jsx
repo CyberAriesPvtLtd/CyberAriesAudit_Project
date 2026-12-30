@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useClient } from '../context/ClientContext';
-import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Mail, Lock } from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { Eye, EyeOff, Mail, Lock, Clock } from 'lucide-react';
 
 export default function Login() {
   const { login } = useClient();
@@ -9,11 +9,25 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [sessionExpiredMsg, setSessionExpiredMsg] = useState('');
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const storedMsg = sessionStorage.getItem('session_expired_message');
+    const isExpiredParam = (location.search && location.search.includes('expired=1')) || (window.location.hash && window.location.hash.includes('expired=1'));
+    if (storedMsg) {
+      setSessionExpiredMsg(storedMsg);
+      sessionStorage.removeItem('session_expired_message');
+    } else if (isExpiredParam) {
+      setSessionExpiredMsg('Your session has expired. Please log in again to continue.');
+    }
+  }, [location]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setSessionExpiredMsg('');
 
     const result = await login(email, password);
     if (result.success) {
@@ -33,8 +47,27 @@ export default function Login() {
 
         <div className="auth-card-header">
           <h2 className="auth-card-title">Client Portal</h2>
-          <p className="auth-card-subtitle">Access your compliance workspace to upload evidence and track certification.</p>
+          <p className="auth-card-subtitle">Access your compliance workspace to upload evidence and track audit review progress.</p>
         </div>
+
+        {sessionExpiredMsg && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '12px 14px',
+            fontSize: '13px',
+            marginBottom: '16px',
+            backgroundColor: '#FEF3C7',
+            border: '1px solid #FDE68A',
+            color: '#92400E',
+            borderRadius: '8px',
+            lineHeight: '1.4'
+          }}>
+            <Clock size={16} style={{ flexShrink: 0, color: '#B45309' }} />
+            <span>{sessionExpiredMsg}</span>
+          </div>
+        )}
 
         {error && (
           <div className="error-message" style={{ padding: '12px', fontSize: '13px', marginBottom: '16px', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626', borderRadius: '8px' }}>
@@ -44,13 +77,13 @@ export default function Login() {
 
         <form onSubmit={handleSubmit}>
           <div className="auth-input-group">
-            <label className="form-label" style={{ fontSize: '13px', fontWeight: '600', color: '#64748B' }}>Corporate Email Address</label>
+            <label className="form-label" style={{ fontSize: '13px', fontWeight: '600', color: '#64748B' }}>Email or Username</label>
             <div className="auth-input-wrapper">
               <input 
                 type="text" 
                 className="auth-input-field" 
                 required 
-                placeholder="e.g. sarah@aether.io"
+                placeholder="e.g. client@company.com or username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -81,14 +114,7 @@ export default function Login() {
             </div>
           </div>
 
-          <div className="form-actions" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', fontSize: '13px' }}>
-            <label className="checkbox-container">
-              <input type="checkbox" defaultChecked />
-              <span>Remember this session</span>
-            </label>
-          </div>
-
-          <button type="submit" className="auth-btn-primary">
+          <button type="submit" className="auth-btn-primary" style={{ marginTop: '8px' }}>
             Secure Portal Login &rarr;
           </button>
         </form>

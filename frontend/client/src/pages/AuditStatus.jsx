@@ -1,42 +1,88 @@
 import React, { useState, useEffect } from 'react';
 import { useClient } from '../context/ClientContext';
-import { Check, Download, FileLock, Activity, Mail, ArrowRight } from 'lucide-react';
+import { Check, Download, FileLock, ShieldCheck, Clock } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { downloadAuditReport, getAuditReports } from '../services/api';
 
 export default function AuditStatus() {
-  const { controls, currentAudit, switchAudit, assignedAudits } = useClient();
-  const [activeStep, setActiveStep] = useState(2); // default 2: Evidence Gathering
+  const { controls, currentAudit, clientAudits, switchAudit, assignedAudits, currentUser } = useClient();
+  const [activeStep, setActiveStep] = useState(2);
   const [score, setScore] = useState(0);
+  const [evaluatedCount, setEvaluatedCount] = useState(0);
+  const [downloadError, setDownloadError] = useState('');
+  const [hasApprovedReport, setHasApprovedReport] = useState(false);
+
+  const activeAuditObj = (clientAudits || []).find(
+    a => (a.audit_name || `${a.audit_type} Assessment`) === currentAudit
+  );
+
+  useEffect(() => {
+    const fwId = controls?.[0]?.framework_id || controls?.[0]?.frameworkId || activeAuditObj?.id;
+    if (!fwId) {
+      setHasApprovedReport(false);
+      return;
+    }
+    let mounted = true;
+    getAuditReports(fwId)
+      .then((list) => {
+        if (!mounted) return;
+        const approved = Array.isArray(list) && list.some(r => String(r.status || '').trim().toLowerCase() === 'approved');
+        setHasApprovedReport(approved);
+      })
+      .catch(() => {
+        if (mounted) setHasApprovedReport(false);
+      });
+    return () => { mounted = false; };
+  }, [controls, activeAuditObj?.id]);
 
   useEffect(() => {
     const total = controls.length;
     const completed = controls.filter(c => c.status === 'Completed').length;
+    const compliant = controls.filter(c => c.complianceStatus === 'Compliant').length;
+    const na = controls.filter(c => c.complianceStatus === 'Not Applicable').length;
+    const applicable = total - na;
     const inProgress = controls.filter(c => c.status === 'In Progress').length;
     const action = controls.filter(c => c.status === 'Action Required').length;
 
-    // Recalculate compliance score
-    const scoreVal = total ? Math.round((completed / total) * 100) : 0;
+    const scoreVal = applicable > 0
+      ? Math.round((compliant / applicable) * 100)
+      : (compliant === total && total > 0 ? 100 : 0);
     setScore(scoreVal);
+    setEvaluatedCount(completed);
 
-    // Compute active step based on controls
-    if (action === 0 && inProgress > 0) {
-      setActiveStep(3); // Auditor Review
+    if (completed === total && total > 0 && hasApprovedReport) {
+      setActiveStep(5);
     } else if (completed === total && total > 0) {
-      setActiveStep(5); // Certification
+      setActiveStep(4);
+    } else if (action === 0 && inProgress > 0) {
+      setActiveStep(3);
     } else {
-      setActiveStep(2); // Evidence Gathering
+      setActiveStep(2);
     }
-  }, [controls]);
+  }, [controls, hasApprovedReport]);
 
-  // Stepper width fill helper
   const getStepperLineWidth = () => {
     switch (activeStep) {
-      case 1: return '10%';
-      case 2: return '35%';
-      case 3: return '55%';
-      case 4: return '80%';
-      case 5: return '100%';
-      default: return '35%';
+      case 1: return '0%';
+      case 2: return '20%';
+      case 3: return '40%';
+      case 4: return '60%';
+      case 5: return '80%';
+      default: return '20%';
+    }
+  };
+
+  const handleDownloadReport = async () => {
+    setDownloadError('');
+    const frameworkId = controls?.[0]?.framework_id || controls?.[0]?.frameworkId || activeAuditObj?.id;
+    if (!frameworkId) {
+      setDownloadError('No active audit framework found for download.');
+      return;
+    }
+    try {
+      await downloadAuditReport(frameworkId);
+    } catch (err) {
+      setDownloadError(err.message || 'Failed to download compliance report.');
     }
   };
 
@@ -45,8 +91,8 @@ export default function AuditStatus() {
       {/* Page Header */}
       <div className="page-header">
         <div className="page-title-section">
-          <h1 className="page-title">{currentAudit} Status Tracking</h1>
-          <p className="page-subtitle">Track compliance phases, milestone timelines, and download final sign-off summaries.</p>
+          <h1 className="page-title">{currentAudit || 'Audit'} Status Tracking</h1>
+          <p className="page-subtitle">Track compliance phases, milestone progress, and final report readiness.</p>
         </div>
       </div>
 
@@ -61,13 +107,13 @@ export default function AuditStatus() {
           </span>
           <select
             className="table-filter-select"
-            style={{ 
-              padding: '10px 24px 10px 34px', 
-              fontSize: '13px', 
-              fontWeight: '600', 
-              width: '100%', 
-              cursor: 'pointer', 
-              borderRadius: 'var(--radius-md)', 
+            style={{
+              padding: '10px 24px 10px 34px',
+              fontSize: '13px',
+              fontWeight: '600',
+              width: '100%',
+              cursor: 'pointer',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid var(--border-color)',
               backgroundColor: '#FFFFFF',
               color: 'var(--text-primary)',
@@ -86,177 +132,258 @@ export default function AuditStatus() {
       {/* Stepper Timeline RoadMap Card */}
       <div className="dashboard-section-card" style={{ padding: '40px 32px 32px 32px', marginBottom: '32px' }}>
         <h3 className="section-title" style={{ marginBottom: '24px', textAlign: 'center' }}>Active Audit Phase Roadmap</h3>
-        
+
         <div className="stepper-container">
           <div className="stepper-line-bg"></div>
           <div className="stepper-line-fill" style={{ width: getStepperLineWidth() }}></div>
 
-          {/* Step 1: Scope & Setup (Completed) */}
-          <div className={`stepper-step completed`}>
-            <div className="step-node">
-              <Check size={16} />
-            </div>
+          <div className="stepper-step completed">
+            <div className="step-node"><Check size={16} /></div>
             <span className="step-label">Scope & Setup</span>
           </div>
 
-          {/* Step 2: Evidence Gathering */}
           <div className={`stepper-step ${activeStep >= 2 ? (activeStep > 2 ? 'completed' : 'active') : ''}`}>
-            <div className="step-node">
-              {activeStep > 2 ? <Check size={16} /> : '2'}
-            </div>
+            <div className="step-node">{activeStep > 2 ? <Check size={16} /> : '2'}</div>
             <span className="step-label">Evidence Gathering</span>
           </div>
 
-          {/* Step 3: Auditor Review */}
           <div className={`stepper-step ${activeStep >= 3 ? (activeStep > 3 ? 'completed' : 'active') : ''}`}>
-            <div className="step-node">
-              {activeStep > 3 ? <Check size={16} /> : '3'}
-            </div>
+            <div className="step-node">{activeStep > 3 ? <Check size={16} /> : '3'}</div>
             <span className="step-label">Auditor Review</span>
           </div>
 
-          {/* Step 4: Draft Report */}
           <div className={`stepper-step ${activeStep >= 4 ? (activeStep > 4 ? 'completed' : 'active') : ''}`}>
-            <div className="step-node">
-              {activeStep > 4 ? <Check size={16} /> : '4'}
-            </div>
-            <span className="step-label">Draft Report</span>
+            <div className="step-node">{activeStep > 4 ? <Check size={16} /> : '4'}</div>
+            <span className="step-label">Admin Approval</span>
           </div>
 
-          {/* Step 5: Certification */}
-          <div className={`stepper-step ${activeStep === 5 ? 'active' : ''}`}>
-            <div className="step-node">5</div>
-            <span className="step-label">Certification</span>
+          <div className={`stepper-step ${activeStep === 5 ? 'completed active' : ''}`}>
+            <div className="step-node">{activeStep === 5 ? <Check size={16} /> : '5'}</div>
+            <span className="step-label">Final Release</span>
           </div>
         </div>
       </div>
 
-      {/* Phase Details split grid */}
-      <div className="audit-status-main-grid">
-        
-        {/* Left Column: Stage Guidelines & logs */}
-        <div className="dashboard-section-card" style={{ padding: '28px' }}>
+      {/* Balanced 2-Column Phase + Statistics Row */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+          gap: '24px',
+          alignItems: 'stretch',
+          marginBottom: '24px',
+        }}
+      >
+        {/* Left: Current Phase + Structured Timeline */}
+        <div
+          className="dashboard-section-card"
+          style={{ padding: '24px 28px', marginBottom: 0, display: 'flex', flexDirection: 'column' }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+            <h3 className="section-title" style={{ margin: 0, fontSize: '16px' }}>
+              {activeStep === 2 && 'Current Phase: Evidence Gathering'}
+              {activeStep === 3 && 'Current Phase: Auditor Review'}
+              {activeStep === 4 && 'Current Phase: Awaiting Final Approval'}
+              {activeStep === 5 && 'Current Phase: Finalized'}
+            </h3>
+            <span
+              className={`badge ${activeStep === 5 ? 'badge-completed' : activeStep === 4 ? 'badge-in_progress' : 'badge-pending'}`}
+              style={{ fontSize: '11.5px' }}
+            >
+              {activeStep === 5 ? 'Completed' : activeStep === 4 ? 'Pending Admin Sign-Off' : 'In Progress'}
+            </span>
+          </div>
+
           {activeStep === 2 && (
             <>
-              <h3 className="section-title" style={{ marginBottom: '12px', fontSize: '16px' }}>Current Phase: Evidence Gathering</h3>
-              <p style={{ fontSize: '13.5px', color: 'var(--text-primary)', lineHeight: '1.6', marginBottom: '20px' }}>
-                You are currently in the <strong>Evidence Gathering</strong> phase. In this step, you must upload files corresponding to all {currentAudit} compliance requirements. Once all files have been provided, the auditor (Dr. Evelyn Foster) will be notified to begin the complete compliance verification testing.
+              <p style={{ fontSize: '13.5px', color: 'var(--text-primary)', lineHeight: '1.6', marginBottom: '16px' }}>
+                You are currently in the <strong>Evidence Gathering</strong> phase. Upload deliverable files for your {currentAudit} controls so your assigned auditor can begin verification.
               </p>
-              
-              <h4 style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '12px' }}>Active Stage Guidelines:</h4>
-              <ul style={{ paddingLeft: '20px', fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.7', display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '24px' }}>
-                <li>Ensure all screenshots display configuration parameters clearly with readable system dates.</li>
-                <li>Write clear descriptions when responding to auditor questions in the <Link to="/findings" style={{ color: 'var(--primary)', fontWeight: '600' }}>Findings</Link> tab.</li>
-                <li>Submit policies in PDF formats and log records in Excel sheet spreadsheets.</li>
+              <ul style={{ paddingLeft: '18px', fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: '1.65', marginBottom: '20px' }}>
+                <li>Ensure screenshots display parameters clearly with readable dates.</li>
+                <li>Monitor observations in the <Link to="/findings" style={{ color: 'var(--primary)', fontWeight: '600' }}>Findings</Link> tab.</li>
+                <li>Submit policies in PDF format and supporting logs cleanly.</li>
               </ul>
             </>
           )}
 
           {activeStep === 3 && (
-            <>
-              <h3 className="section-title" style={{ marginBottom: '12px', fontSize: '16px' }}>Current Phase: Auditor Review</h3>
-              <p style={{ fontSize: '13.5px', color: 'var(--text-primary)', lineHeight: '1.6', marginBottom: '20px' }}>
-                Your evidence submissions are currently undergoing <strong>Auditor Review</strong>. Dr. Evelyn Foster is inspecting each control and will post queries or findings if additional documents are needed.
-              </p>
-              
-              <h4 style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '12px' }}>Active Stage Guidelines:</h4>
-              <ul style={{ paddingLeft: '20px', fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.7', display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '24px' }}>
-                <li>Monitor the <Link to="/findings" style={{ color: 'var(--primary)', fontWeight: '600' }}>Findings</Link> tab for any feedback from the auditor.</li>
-                <li>Ensure key managers are ready for scheduled interview calls if requested.</li>
-              </ul>
-            </>
+            <p style={{ fontSize: '13.5px', color: 'var(--text-primary)', lineHeight: '1.6', marginBottom: '20px' }}>
+              Your evidence submissions are undergoing <strong>Auditor Review</strong>. Your assigned CyberAries auditor is evaluating each control and will post feedback if additional documentation is needed.
+            </p>
+          )}
+
+          {activeStep === 4 && (
+            <p style={{ fontSize: '13.5px', color: 'var(--text-primary)', lineHeight: '1.6', marginBottom: '20px' }}>
+              All controls for {currentAudit} have been evaluated. The final audit report is pending review and release by CyberAries Admin.
+            </p>
           )}
 
           {activeStep === 5 && (
-            <>
-              <h3 className="section-title" style={{ marginBottom: '12px', fontSize: '16px' }}>Current Phase: Certification Signed Off</h3>
-              <p style={{ fontSize: '13.5px', color: 'var(--text-primary)', lineHeight: '1.6', marginBottom: '20px' }}>
-                Congratulations! Your {currentAudit} compliance verification has been signed off. You can retrieve your certificate in the final report section.
-              </p>
-            </>
+            <p style={{ fontSize: '13.5px', color: 'var(--text-primary)', lineHeight: '1.6', marginBottom: '20px' }}>
+              All controls for {currentAudit} have been evaluated and the final audit report has been approved and released by CyberAries. Download it below or from the <Link to="/final-report" style={{ color: 'var(--primary)', fontWeight: '600' }}>Final Report</Link> tab.
+            </p>
           )}
 
-          <h4 style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '12px' }}>Audit Phase History:</h4>
-          <div className="timeline-list" style={{ paddingLeft: '16px' }}>
-            {activeStep >= 3 && (
-              <div className="timeline-item system">
-                <span className="timeline-marker"></span>
-                <div className="timeline-content">
-                  <span className="timeline-message">Phase 3: Auditor Review initialized (All evidence files received)</span>
-                  <span className="timeline-meta">Today • System</span>
-                </div>
-              </div>
-            )}
-            <div className="timeline-item system">
-              <span className="timeline-marker"></span>
-              <div className="timeline-content">
-                <span className="timeline-message">Phase 2: Evidence Gathering initialized</span>
-                <span className="timeline-meta">2026-07-01 • System</span>
-              </div>
-            </div>
-            <div className="timeline-item system">
-              <span className="timeline-marker"></span>
-              <div className="timeline-content">
-                <span className="timeline-message">Phase 1: Compliance scope definition finalized</span>
-                <span className="timeline-meta">2026-06-28 • Dr. Evelyn Foster</span>
-              </div>
+          <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '16px', marginTop: 'auto' }}>
+            <h4 style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '14px' }}>
+              Audit Phase History
+            </h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', position: 'relative', paddingLeft: '20px' }}>
+              <div style={{ position: 'absolute', left: '6px', top: '6px', bottom: '6px', width: '2px', backgroundColor: '#E2E8F0' }} />
+              {[
+                {
+                  show: activeStep >= 5,
+                  done: true,
+                  title: 'Phase 5: Final report approved & released by CyberAries',
+                  meta: 'Completed • CyberAries Admin',
+                },
+                {
+                  show: activeStep >= 4,
+                  done: activeStep > 4,
+                  title: 'Phase 4: All controls evaluated — report sign-off queue',
+                  meta: activeStep > 4 ? 'Completed • System' : 'Active • Awaiting Admin Approval',
+                },
+                {
+                  show: activeStep >= 3,
+                  done: activeStep > 3,
+                  title: 'Phase 3: Evidence submissions under auditor review',
+                  meta: activeStep > 3 ? 'Completed • Auditor' : 'Active • System',
+                },
+                {
+                  show: true,
+                  done: activeStep > 2,
+                  title: 'Phase 1 & 2: Framework scoped and evidence gathering opened',
+                  meta: `${activeAuditObj?.created_at ? new Date(activeAuditObj.created_at).toLocaleDateString() : 'Active Cycle'} • System`,
+                },
+              ]
+                .filter((item) => item.show)
+                .map((item, idx) => (
+                  <div key={idx} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <span
+                      style={{
+                        position: 'absolute',
+                        left: '-19px',
+                        top: '5px',
+                        width: '10px',
+                        height: '10px',
+                        borderRadius: '50%',
+                        backgroundColor: item.done ? '#10B981' : '#2563EB',
+                        border: '2px solid #FFFFFF',
+                        boxShadow: '0 0 0 1px #CBD5E1',
+                      }}
+                    />
+                    <span style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)', lineHeight: '1.4' }}>
+                      {item.title}
+                    </span>
+                    <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+                      {item.meta}
+                    </span>
+                  </div>
+                ))}
             </div>
           </div>
         </div>
 
-        {/* Right Column: Stats & Download certification trigger */}
-        <div>
-          <div className="dashboard-section-card" style={{ padding: '24px', marginBottom: '24px' }}>
-            <h3 className="section-title" style={{ marginBottom: '16px' }}>Audit Statistics</h3>
+        {/* Right: Audit Statistics */}
+        <div
+          className="dashboard-section-card"
+          style={{ padding: '24px 28px', marginBottom: 0, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+        >
+          <div>
+            <h3 className="section-title" style={{ marginBottom: '16px', fontSize: '16px' }}>Audit Statistics</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px' }}>
                 <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Framework</span>
-                <span style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)' }}>{currentAudit}</span>
+                <span style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)' }}>{currentAudit || '—'}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px' }}>
-                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Overall Score</span>
-                <span style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--primary)' }}>{score}%</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px' }}>
+                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Controls Evaluated</span>
+                <span style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)' }}>{evaluatedCount} / {controls.length}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px' }}>
-                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Compliance Officer</span>
-                <span style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)' }}>Sarah Connor</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px' }}>
+                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Compliance Score</span>
+                <span style={{ fontSize: '14px', fontWeight: '700', color: score >= 80 ? '#15803D' : score >= 50 ? '#B45309' : '#DC2626' }}>{score}%</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '4px' }}>
-                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Assigned Auditor</span>
-                <span style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)' }}>Dr. Evelyn Foster</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px' }}>
+                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Client Account</span>
+                <span style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)' }}>{currentUser?.fullName || currentUser?.username || '—'}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px' }}>
+                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Target FY</span>
+                <span style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)' }}>{activeAuditObj?.target_fy || '—'}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Report Status</span>
+                <span className={`badge ${hasApprovedReport ? 'badge-completed' : 'badge-pending'}`} style={{ fontSize: '11.5px' }}>
+                  {hasApprovedReport ? 'Released' : 'Locked'}
+                </span>
               </div>
             </div>
           </div>
+        </div>
+      </div>
 
-          {/* Final Certificate Banner */}
-          <div className="dashboard-section-card" style={{ padding: '24px', textAlign: 'center', border: '1px dashed var(--border-color)' }}>
-            <div style={{ color: 'var(--text-secondary)', marginBottom: '16px' }}>
-              <FileLock size={40} style={{ margin: '0 auto', color: 'var(--text-muted)' }} />
-            </div>
-            <h4 style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '8px' }}>Final Compliance Certification</h4>
-            <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.5', marginBottom: '20px' }}>
-              {activeStep === 5 ? 'All audits signed off! You can now download the final certificate.' : 'The executive summary and certificates will be unlocked for download once all controls are certified by the auditor.'}
+      {/* Full-Width Compact Final Compliance Report Action Bar */}
+      <div
+        className="dashboard-section-card"
+        style={{
+          padding: '16px 24px',
+          marginBottom: 0,
+          display: 'flex',
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '16px',
+          textAlign: 'left',
+          border: hasApprovedReport ? '1px solid #A7F3D0' : '1px dashed var(--border-color)',
+          borderLeft: `4px solid ${hasApprovedReport ? '#10B981' : '#94A3B8'}`,
+          backgroundColor: hasApprovedReport ? '#ECFDF5' : '#FFFFFF',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: '1 1 auto', minWidth: '240px' }}>
+          <div
+            style={{
+              width: '44px',
+              height: '44px',
+              borderRadius: '10px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: hasApprovedReport ? '#D1FAE5' : '#F1F5F9',
+              color: hasApprovedReport ? '#059669' : '#64748B',
+              flexShrink: 0,
+            }}
+          >
+            {hasApprovedReport ? <ShieldCheck size={24} /> : activeStep === 4 ? <Clock size={22} /> : <FileLock size={22} />}
+          </div>
+          <div>
+            <h4 style={{ fontSize: '15px', fontWeight: '700', color: hasApprovedReport ? '#065F46' : 'var(--text-primary)', margin: '0 0 4px 0' }}>
+              Final Compliance Report (.docx)
+            </h4>
+            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.45', margin: 0 }}>
+              {hasApprovedReport
+                ? 'CyberAries has approved and released the final report. You can download it now.'
+                : 'The final DOCX report unlocks only after CyberAries Admin approves and releases it.'}
             </p>
-            {activeStep === 5 ? (
-              <button 
-                className="btn btn-primary btn-block"
-                onClick={() => alert(`Downloading ${currentAudit} Compliance Certificate...`)}
-              >
-                <Download size={14} /> Download Certificate
-              </button>
-            ) : (
-              <button 
-                disabled 
-                className="btn btn-secondary btn-block" 
-                style={{ opacity: 0.6, cursor: 'not-allowed' }}
-                onClick={() => alert('Download will unlock once audit reaches Phase 5.')}
-              >
-                <Download size={14} /> Download Certificate (Locked)
-              </button>
+            {downloadError && (
+              <div style={{ fontSize: '12px', color: '#DC2626', marginTop: '6px' }}>{downloadError}</div>
             )}
           </div>
         </div>
 
+        <div style={{ flexShrink: 0 }}>
+          {hasApprovedReport ? (
+            <button className="btn btn-primary" onClick={handleDownloadReport} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+              <Download size={15} /> Download Final Report (.docx)
+            </button>
+          ) : (
+            <button disabled className="btn btn-secondary" style={{ opacity: 0.65, cursor: 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+              <Download size={15} /> Download Report (Locked)
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

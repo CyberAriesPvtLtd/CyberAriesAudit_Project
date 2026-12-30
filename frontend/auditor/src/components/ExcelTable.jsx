@@ -69,15 +69,23 @@ export default function ExcelTable({
 
       // Handle numbers or scores
       if (typeof aVal === 'number' && typeof bVal === 'number') {
-        return sortConfig.direction === 'asc' ? aVal - bVal : bVal - aVal;
+        const diff = sortConfig.direction === 'asc' ? aVal - bVal : bVal - aVal;
+        if (diff !== 0) return diff;
+      } else {
+        // Handle strings
+        const strA = String(aVal).toLowerCase();
+        const strB = String(bVal).toLowerCase();
+        if (strA < strB) return sortConfig.direction === 'asc' ? -1 : 1;
+        if (strA > strB) return sortConfig.direction === 'asc' ? 1 : -1;
       }
 
-      // Handle strings
-      const strA = String(aVal).toLowerCase();
-      const strB = String(bVal).toLowerCase();
-      if (strA < strB) return sortConfig.direction === 'asc' ? -1 : 1;
-      if (strA > strB) return sortConfig.direction === 'asc' ? 1 : -1;
-      return 0;
+      // Stable secondary tiebreaker: ensures equal-value rows never jump or swap positions
+      const timeA = new Date(a.createdAt || 0).getTime();
+      const timeB = new Date(b.createdAt || 0).getTime();
+      if (timeA !== timeB) return timeA - timeB;
+      const codeA = String(a.controlCode || a.ruleCode || a.id || '');
+      const codeB = String(b.controlCode || b.ruleCode || b.id || '');
+      return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
     });
   }, [filteredData, sortConfig]);
 
@@ -125,7 +133,6 @@ export default function ExcelTable({
     const rows = arr.map(row => {
       return columns.map(col => {
         let val = row[col.accessor];
-        // escape double quotes
         const valStr = val !== undefined && val !== null ? String(val).replace(/"/g, '""') : '';
         return `"${valStr}"`;
       }).join(',');
