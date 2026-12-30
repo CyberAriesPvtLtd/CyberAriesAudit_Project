@@ -87,9 +87,13 @@ export default function Profile() {
     }
   };
 
-  // Calculate score
-  const completedCount = controls.filter(c => c.status === 'Completed').length;
-  const score = controls.length ? Math.round((completedCount / controls.length) * 100) : 0;
+  // Calculate real compliance score (matches backend report_service.py)
+  const compliantCount = controls.filter(c => c.complianceStatus === 'Compliant').length;
+  const naCount = controls.filter(c => c.complianceStatus === 'Not Applicable').length;
+  const applicableCount = controls.length - naCount;
+  const score = applicableCount > 0
+    ? Math.round((compliantCount / applicableCount) * 100)
+    : (compliantCount === controls.length && controls.length > 0 ? 100 : 0);
 
   return (
     <div className="page-container">
@@ -150,7 +154,7 @@ export default function Profile() {
                 <span className="profile-meta-val">{currentAudit || '—'}</span>
               </div>
               <div className="profile-meta-row">
-                <span className="profile-meta-label">Certified Score</span>
+                <span className="profile-meta-label">Compliance Score</span>
                 <span className="profile-meta-val" style={{ color: 'var(--primary)', fontWeight: '700' }}>{score}%</span>
               </div>
             </div>

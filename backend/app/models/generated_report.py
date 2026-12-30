@@ -21,10 +21,22 @@ class GeneratedReport(Base):
     status = Column(String, nullable=False, default="Draft")
     date = Column(String, nullable=False)
     download_url = Column(String, nullable=False)
+    generated_by = Column(
+        String,
+        ForeignKey("user.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    approved_by = Column(
+        String,
+        ForeignKey("user.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    approved_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime(timezone=True), nullable=True)
 
-    def to_dict(self) -> dict:
+    def to_dict(self, user_names: dict | None = None) -> dict:
+        names = user_names or {}
         data = {
             "id": self.id,
             "name": self.name,
@@ -35,6 +47,11 @@ class GeneratedReport(Base):
             "framework_id": self.framework_id,
             "frameworkId": self.framework_id,
             "download_url": self.download_url,
+            "generated_by": self.generated_by,
+            "generated_by_name": names.get(self.generated_by) if self.generated_by else None,
+            "approved_by": self.approved_by,
+            "approved_by_name": names.get(self.approved_by) if self.approved_by else None,
+            "approved_at": self.approved_at.isoformat() if self.approved_at is not None else None,
         }
         if self.updated_at is not None:
             data["updated_at"] = self.updated_at.strftime("%Y-%m-%d %H:%M:%S")

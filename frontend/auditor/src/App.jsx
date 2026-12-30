@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/layout/Layout';
+import GlobalActionBlocker from './components/GlobalActionBlocker';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import AssignedAudits from './pages/AssignedAudits';
@@ -20,6 +21,7 @@ function App() {
   return (
     <Router>
       <AuthProvider>
+        <GlobalActionBlocker />
         <Routes>
           {/* Public Login Route */}
           <Route path="/login" element={<Login />} />

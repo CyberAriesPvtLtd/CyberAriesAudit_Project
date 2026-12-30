@@ -17,8 +17,10 @@ const AIFindings = () => {
           : ((c.control?.framework_rules && c.control.framework_rules.length > 0)
             ? c.control.framework_rules.join(', ')
             : (c.control?.control_id || c.control_id || c.id));
-        const risk = c.risk_rating || 'Medium';
-        const isClosed = c.compliance_status === 'Compliant' || c.status === 'Completed' || c.status === 'Approved';
+        const risk = c.risk_rating || 'Unrated';
+        const isClosed =
+          c.compliance_status === 'Compliant' ||
+          c.compliance_status === 'Not Applicable';
         return {
           auditControlId: c.id,
           controlId: ruleCode,
@@ -60,11 +62,16 @@ const AIFindings = () => {
           className={`badge ${
             (row.risk === 'High' || row.risk === 'Critical') ? 'badge-action-required' :
               row.risk === 'Medium' ? 'badge-pending' :
-                'badge-completed'
+                row.risk === 'Low' ? 'badge-completed' :
+                  ''
           }`}
-          style={{ fontSize: '11px', fontWeight: '700' }}
+          style={{
+            fontSize: '11px',
+            fontWeight: '700',
+            ...(row.risk === 'Unrated' ? { backgroundColor: '#F1F5F9', color: '#475569' } : {}),
+          }}
         >
-          {row.risk} Risk
+          {row.risk === 'Unrated' ? 'Unrated' : `${row.risk} Risk`}
         </span>
       )
     },

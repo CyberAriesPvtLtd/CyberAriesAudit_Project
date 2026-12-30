@@ -873,9 +873,10 @@ body {
 .stepper-line-bg {
   position: absolute;
   top: 18px;
-  left: 40px;
-  right: 40px;
+  left: 10%;
+  right: 10%;
   height: 4px;
+  border-radius: 2px;
   background-color: var(--border-color);
   z-index: 1;
 }
@@ -883,8 +884,10 @@ body {
 .stepper-line-fill {
   position: absolute;
   top: 18px;
-  left: 40px;
+  left: 10%;
+  max-width: 80%;
   height: 4px;
+  border-radius: 2px;
   background-color: #10B981;
   z-index: 2;
   transition: width 0.3s ease;
@@ -1490,6 +1493,7 @@ body {
   
   .stepper-line-bg {
     left: 33px;
+    right: auto;
     top: 0;
     bottom: 0;
     width: 4px;
@@ -1500,6 +1504,7 @@ body {
     left: 33px;
     top: 0;
     width: 4px;
+    max-width: none;
     height: 0%;
   }
   

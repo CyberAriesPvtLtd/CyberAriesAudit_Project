@@ -15,14 +15,25 @@ export const AuthProvider = ({ children }) => {
   const [selectedClient, setSelectedClient] = useState("");
   const [selectedAudit, setSelectedAudit] = useState("");
   const [auditsData, setAuditsData] = useState({});
-  const [auditReports, setAuditReports] = useState(() => {
+  // Keep report history in memory only; PostgreSQL is the single source of truth
+  const [auditReports, setAuditReports] = useState({});
+
+  const clearAuditorLocalCache = () => {
     try {
-      const saved = localStorage.getItem('cyberaries_audit_reports');
-      return saved ? JSON.parse(saved) : {};
-    } catch (e) {
-      return {};
+      localStorage.removeItem('auditor_audits_data');
+      localStorage.removeItem('cyberaries_audit_reports');
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (key && (key.startsWith('auditor_eval_') || key.startsWith('auditor_evaluations_store_'))) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+    } catch {
+      /* ignore storage errors */
     }
-  });
+  };
 
   // Listen for global auditor session expiration
   useEffect(() => {
@@ -33,7 +44,8 @@ export const AuthProvider = ({ children }) => {
       setSelectedClient('');
       setSelectedAudit('');
       setAuditsData({});
-      localStorage.removeItem('auditor_audits_data');
+      setAuditReports({});
+      clearAuditorLocalCache();
     };
     window.addEventListener('auditor_session_expired', handleExpired);
     return () => window.removeEventListener('auditor_session_expired', handleExpired);
@@ -376,13 +388,14 @@ export const AuthProvider = ({ children }) => {
   const logout = () => {
     localStorage.removeItem('cyberaries_user');
     localStorage.removeItem('cyberaries_token');
-    localStorage.removeItem('auditor_audits_data');
+    clearAuditorLocalCache();
     setUser(null);
     setAssignedClients([]);
     setClientAuditsMapping({});
     setSelectedClient('');
     setSelectedAudit('');
     setAuditsData({});
+    setAuditReports({});
   };
 
   const saveControlEvaluation = async (controlId, evaluationData, isSubmitted = false) => {
@@ -413,7 +426,6 @@ export const AuthProvider = ({ children }) => {
 
     // 2. Persist to backend
     const idToUpdate = evaluationData.auditControlId || controlId;
-    let syncedFrameworkStatus = null;
     if (idToUpdate) {
       const backendPayload = {
         compliance_status: evaluationData.complianceStatus || null,
@@ -425,6 +437,7 @@ export const AuthProvider = ({ children }) => {
         remediation_days: evaluationData.remediationDays ? Number(evaluationData.remediationDays) : null,
         management_response: evaluationData.managementResponse || null,
         auditor_notes: evaluationData.auditorNotes || null,
+        is_draft: !isSubmitted,
       };
       let syncedFrameworkStatus = null;
       let updatedControlFromApi = null;
@@ -519,155 +532,64 @@ export const AuthProvider = ({ children }) => {
     return null;
   };
 
-  // Report persistence helpers
+  // Report state helpers (PostgreSQL is the single source of truth)
+  const syncReportsIntoAuditsData = (frameworkId, updater, nextFrameworkStatus = null) => {
+    setAuditsData(prev => {
+      const next = { ...prev };
+      for (const clientKey of Object.keys(next)) {
+        const clientAudits = { ...(next[clientKey] || {}) };
+        let changed = false;
+        for (const auditKey of Object.keys(clientAudits)) {
+          if (clientAudits[auditKey]?.framework_id === frameworkId) {
+            const currentReports = clientAudits[auditKey]?.reports || [];
+            const nextReports = typeof updater === 'function' ? updater(currentReports) : updater;
+            clientAudits[auditKey] = {
+              ...clientAudits[auditKey],
+              reports: nextReports,
+              ...(nextFrameworkStatus ? { status: nextFrameworkStatus } : {}),
+            };
+            changed = true;
+          }
+        }
+        if (changed) next[clientKey] = clientAudits;
+      }
+      return next;
+    });
+  };
+
+  const setFrameworkReports = (frameworkId, list) => {
+    if (!frameworkId) return;
+    const safeList = Array.isArray(list) ? list : [];
+    setAuditReports(prev => ({ ...prev, [frameworkId]: safeList }));
+    syncReportsIntoAuditsData(frameworkId, safeList);
+  };
+
   const saveAuditReport = (frameworkId, report) => {
     if (!frameworkId || !report) return;
-    setAuditReports(prev => {
-      const existing = prev[frameworkId] || [];
-      const filtered = existing.filter(r => r.id !== report.id);
-      const updated = [report, ...filtered];
-      const nextState = { ...prev, [frameworkId]: updated };
-      try {
-        localStorage.setItem('cyberaries_audit_reports', JSON.stringify(nextState));
-      } catch (e) {
-        console.error('Failed to save audit reports to localStorage', e);
-      }
-      return nextState;
-    });
-
-    setAuditsData(prev => {
-      const clientData = prev[selectedClient] || {};
-      const auditData = clientData[selectedAudit];
-      if (!auditData) return prev;
-      const currentReports = auditData.reports || [];
-      const updatedReports = [report, ...currentReports.filter(r => r.id !== report.id)];
-      return {
-        ...prev,
-        [selectedClient]: {
-          ...clientData,
-          [selectedAudit]: {
-            ...auditData,
-            reports: updatedReports,
-          }
-        }
-      };
-    });
+    const updater = (existing) => [report, ...existing.filter(r => r.id !== report.id)];
+    setAuditReports(prev => ({ ...prev, [frameworkId]: updater(prev[frameworkId] || []) }));
+    syncReportsIntoAuditsData(frameworkId, updater);
   };
 
-  const updateAuditReportStatus = (frameworkId, reportId, status) => {
-    if (!frameworkId || !reportId) return;
-    setAuditReports(prev => {
-      const existing = prev[frameworkId] || [];
-      const updated = existing.map(r => r.id === reportId ? { ...r, status } : r);
-      const nextState = { ...prev, [frameworkId]: updated };
-      try {
-        localStorage.setItem('cyberaries_audit_reports', JSON.stringify(nextState));
-      } catch (e) {
-        console.error('Failed to update audit report in localStorage', e);
-      }
-      return nextState;
-    });
-
-    setAuditsData(prev => {
-      const clientData = prev[selectedClient] || {};
-      const auditData = clientData[selectedAudit];
-      if (!auditData) return prev;
-      const currentReports = auditData.reports || [];
-      const updatedReports = currentReports.map(r => r.id === reportId ? { ...r, status } : r);
-      return {
-        ...prev,
-        [selectedClient]: {
-          ...clientData,
-          [selectedAudit]: {
-            ...auditData,
-            reports: updatedReports,
-          }
-        }
-      };
-    });
-
-    api.updateAuditReportStatus(frameworkId, reportId, status)
-      .then((res) => {
-        if (res?.framework_status) {
-          setAuditsData(prev => {
-            const next = { ...prev };
-            for (const clientKey of Object.keys(next)) {
-              const clientAudits = { ...(next[clientKey] || {}) };
-              let changed = false;
-              for (const auditKey of Object.keys(clientAudits)) {
-                if (clientAudits[auditKey]?.framework_id === frameworkId) {
-                  clientAudits[auditKey] = {
-                    ...clientAudits[auditKey],
-                    status: res.framework_status,
-                  };
-                  changed = true;
-                }
-              }
-              if (changed) next[clientKey] = clientAudits;
-            }
-            return next;
-          });
-        }
-      })
-      .catch(e => console.warn(e));
+  const updateAuditReportStatus = async (frameworkId, reportId, status) => {
+    if (!frameworkId || !reportId) return null;
+    const res = await api.updateAuditReportStatus(frameworkId, reportId, status);
+    const updatedReport = res?.report || null;
+    const updater = (existing) => existing.map(r =>
+      r.id === reportId ? { ...r, ...(updatedReport || {}), status } : r
+    );
+    setAuditReports(prev => ({ ...prev, [frameworkId]: updater(prev[frameworkId] || []) }));
+    syncReportsIntoAuditsData(frameworkId, updater, res?.framework_status || null);
+    return res;
   };
 
-  const deleteAuditReport = (frameworkId, reportId) => {
-    if (!frameworkId || !reportId) return;
-    setAuditReports(prev => {
-      const existing = prev[frameworkId] || [];
-      const updated = existing.filter(r => r.id !== reportId);
-      const nextState = { ...prev, [frameworkId]: updated };
-      try {
-        localStorage.setItem('cyberaries_audit_reports', JSON.stringify(nextState));
-      } catch (e) {
-        console.error('Failed to delete audit report from localStorage', e);
-      }
-      return nextState;
-    });
-
-    setAuditsData(prev => {
-      const clientData = prev[selectedClient] || {};
-      const auditData = clientData[selectedAudit];
-      if (!auditData) return prev;
-      const currentReports = auditData.reports || [];
-      const updatedReports = currentReports.filter(r => r.id !== reportId);
-      return {
-        ...prev,
-        [selectedClient]: {
-          ...clientData,
-          [selectedAudit]: {
-            ...auditData,
-            reports: updatedReports,
-          }
-        }
-      };
-    });
-
-    api.deleteAuditReport(frameworkId, reportId)
-      .then((res) => {
-        if (res?.framework_status) {
-          setAuditsData(prev => {
-            const next = { ...prev };
-            for (const clientKey of Object.keys(next)) {
-              const clientAudits = { ...(next[clientKey] || {}) };
-              let changed = false;
-              for (const auditKey of Object.keys(clientAudits)) {
-                if (clientAudits[auditKey]?.framework_id === frameworkId) {
-                  clientAudits[auditKey] = {
-                    ...clientAudits[auditKey],
-                    status: res.framework_status,
-                  };
-                  changed = true;
-                }
-              }
-              if (changed) next[clientKey] = clientAudits;
-            }
-            return next;
-          });
-        }
-      })
-      .catch(e => console.warn(e));
+  const deleteAuditReport = async (frameworkId, reportId) => {
+    if (!frameworkId || !reportId) return null;
+    const res = await api.deleteAuditReport(frameworkId, reportId);
+    const updater = (existing) => existing.filter(r => r.id !== reportId);
+    setAuditReports(prev => ({ ...prev, [frameworkId]: updater(prev[frameworkId] || []) }));
+    syncReportsIntoAuditsData(frameworkId, updater, res?.framework_status || null);
+    return res;
   };
 
   // Get active selected data
@@ -686,7 +608,7 @@ export const AuthProvider = ({ children }) => {
   const activeFwId = rawAuditData.framework_id;
   const activeAuditData = {
     ...rawAuditData,
-    reports: (activeFwId && auditReports[activeFwId] && auditReports[activeFwId].length > 0)
+    reports: (activeFwId && Object.prototype.hasOwnProperty.call(auditReports, activeFwId))
       ? auditReports[activeFwId]
       : (rawAuditData.reports || [])
   };
@@ -708,6 +630,7 @@ export const AuthProvider = ({ children }) => {
     updateClientFeedback,
     saveControlEvaluation,
     getControlEvaluation,
+    setFrameworkReports,
     saveAuditReport,
     updateAuditReportStatus,
     deleteAuditReport,

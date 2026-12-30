@@ -1,14 +1,18 @@
 import axios from 'axios';
+import { attachWriteGuard, runTrackedWrite } from './writeGuard';
 
 // Base URL — reads from Vite env variable, falls back to localhost for dev
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 const axiosClient = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
+
+attachWriteGuard(axiosClient);
 
 // Attach the JWT token to every request so protected endpoints work.
 axiosClient.interceptors.request.use((config) => {
@@ -119,6 +123,7 @@ export const uploadFileToStorage = async (
     // S3 requires the file field to be last in the multipart form body.
     formData.append('file', file);
     await axios.post(uploadUrl, formData, {
+      timeout: 60000,
       onUploadProgress: (evt) => {
         if (onProgress && evt.total) {
           onProgress(Math.round((evt.loaded * 100) / evt.total));
@@ -129,6 +134,7 @@ export const uploadFileToStorage = async (
   }
 
   await axios.put(uploadUrl, file, {
+    timeout: 60000,
     headers: { 'Content-Type': file.type || 'application/octet-stream' },
     onUploadProgress: (evt) => {
       if (onProgress && evt.total) {
@@ -192,7 +198,7 @@ export const deleteEvidenceItem = async (evidenceItemId) => {
 // Returns the same shape as confirmEvidenceUpload's response.
 export const uploadEvidenceFile = async ({
   file, companyId, uploadedBy, auditControlId, onProgress,
-}) => {
+}) => runTrackedWrite('Uploading evidence…', async () => {
   const {
     upload_url,
     storage_key,
@@ -214,7 +220,7 @@ export const uploadEvidenceFile = async ({
     company_id: companyId,
     audit_control_id: auditControlId || null,
   });
-};
+});
 
 // ─── Report Download ──────────────────────────────────────────────
 

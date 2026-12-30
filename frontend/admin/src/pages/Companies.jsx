@@ -32,7 +32,7 @@ export default function Companies() {
   }, [companies, audits, clients]);
 
   const columns = [
-    { header: 'ID', accessor: 'id', sortable: true },
+    { header: 'ID', accessor: 'displayId', sortable: true },
     { header: 'Company Name', accessor: 'name', sortable: true },
     { header: 'Registration Number', accessor: 'registrationNumber', sortable: true },
     { header: 'Client Users', accessor: 'clientsCount', sortable: true },
@@ -131,7 +131,7 @@ export default function Companies() {
         columns={columns}
         data={companiesWithCounts}
         searchPlaceholder="Search by name, registration number, or ID..."
-        searchKeys={['name', 'id', 'registrationNumber']}
+        searchKeys={['name', 'displayId', 'id', 'registrationNumber']}
         actions={tableActions}
         tableName="Companies_Registry"
       />
@@ -181,7 +181,7 @@ export default function Companies() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', fontSize: '13.5px', borderBottom: '1px solid var(--border-color)', paddingBottom: '16px', marginBottom: '16px' }}>
               <div>
                 <span style={{ color: 'var(--text-secondary)', display: 'block' }}>Company ID</span>
-                <strong style={{ color: 'var(--text-primary)' }}>{selectedCompany.id}</strong>
+                <strong style={{ color: 'var(--text-primary)' }}>{selectedCompany.displayId || selectedCompany.id}</strong>
               </div>
               <div>
                 <span style={{ color: 'var(--text-secondary)', display: 'block' }}>Company Name</span>

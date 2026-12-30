@@ -64,23 +64,56 @@ const countRow = (ctrlList) => {
     Medium: { compliant: 0, partial: 0, nonCompliant: 0, na: 0 },
     Low: { compliant: 0, partial: 0, nonCompliant: 0, na: 0 },
   };
-  let unrated = 0;
+  let notReviewed = 0; // unevaluated controls
+  let unrated = 0;     // evaluated controls without a risk rating (e.g., N/A)
+  const unratedBreakdown = { compliant: 0, partial: 0, nonCompliant: 0, na: 0 };
 
   ctrlList.forEach((c) => {
+    if (!isEvaluated(c)) {
+      notReviewed += 1;
+      return;
+    }
     const risk = normalizeRisk(c.riskRating);
+    const st = String(c.complianceStatus || '').trim().toLowerCase();
     if (!risk) {
       unrated += 1;
+      if (st === 'compliant') unratedBreakdown.compliant += 1;
+      else if (st === 'partially compliant') unratedBreakdown.partial += 1;
+      else if (st === 'non-compliant') unratedBreakdown.nonCompliant += 1;
+      else if (st === 'not applicable') unratedBreakdown.na += 1;
       return;
     }
     counts[risk] += 1;
-    const st = String(c.complianceStatus || '').trim().toLowerCase();
     if (st === 'compliant') breakdown[risk].compliant += 1;
     else if (st === 'partially compliant') breakdown[risk].partial += 1;
     else if (st === 'non-compliant') breakdown[risk].nonCompliant += 1;
     else if (st === 'not applicable') breakdown[risk].na += 1;
   });
 
-  return { counts, breakdown, unrated };
+  return {
+    counts,
+    breakdown,
+    notReviewed,
+    unrated,
+    unratedBreakdown,
+    notReviewedTotal: notReviewed + unrated,
+  };
+};
+
+const formatNotReviewedTooltip = (rowLabel, notReviewed, unrated, unratedBd) => {
+  const total = notReviewed + unrated;
+  if (!total) return `${rowLabel} — Not Evaluated: 0 controls`;
+  const parts = [];
+  if (notReviewed) parts.push(`${notReviewed} not yet evaluated`);
+  if (unrated) {
+    const sub = [];
+    if (unratedBd.na) sub.push(`${unratedBd.na} N/A`);
+    if (unratedBd.compliant) sub.push(`${unratedBd.compliant} Compliant`);
+    if (unratedBd.partial) sub.push(`${unratedBd.partial} Partially Compliant`);
+    if (unratedBd.nonCompliant) sub.push(`${unratedBd.nonCompliant} Non-Compliant`);
+    parts.push(`${unrated} evaluated without risk rating${sub.length ? ` (${sub.join(', ')})` : ''}`);
+  }
+  return `${rowLabel} — Not Evaluated: ${total} control${total === 1 ? '' : 's'} (${parts.join('; ')})`;
 };
 
 const formatTooltip = (rowLabel, levelLabel, count, bd) => {
@@ -107,33 +140,34 @@ export default function RiskHeatmap({
       const list = allControls[auditName] || [];
       const total = list.length;
       const evaluated = list.filter(isEvaluated).length;
+      const hasActivity = total > 0 && evaluated > 0;
       const ready = total > 0 && evaluated === total;
-      const { counts, breakdown, unrated } = countRow(list);
+      const rowStats = countRow(list);
       return {
         auditName,
         total,
         evaluated,
+        hasActivity,
         ready,
-        counts,
-        breakdown,
-        unrated,
+        ...rowStats,
         controls: list,
       };
     });
   }, [allControls, assignedAudits]);
 
+  const activeFrameworks = frameworkSummaries.filter((f) => f.hasActivity);
   const readyFrameworks = frameworkSummaries.filter((f) => f.ready);
   const currentSummary = frameworkSummaries.find((f) => f.auditName === currentAudit) || null;
 
   const effectiveMode =
     viewMode === 'auto'
-      ? readyFrameworks.length > 1
+      ? activeFrameworks.length > 1
         ? 'framework'
         : 'domain'
       : viewMode;
 
   const domainRows = useMemo(() => {
-    if (!currentSummary || !currentSummary.ready) return [];
+    if (!currentSummary || !currentSummary.hasActivity) return [];
     const grouped = new Map();
     currentSummary.controls.forEach((c) => {
       const dom = c.domain || 'General';
@@ -141,20 +175,23 @@ export default function RiskHeatmap({
       grouped.get(dom).push(c);
     });
     return Array.from(grouped.entries()).map(([domain, list]) => {
-      const { counts, breakdown, unrated } = countRow(list);
-      return { label: domain, total: list.length, counts, breakdown, unrated };
+      const rowStats = countRow(list);
+      return { label: domain, total: list.length, ...rowStats };
     });
   }, [currentSummary]);
 
   const tableRows =
     effectiveMode === 'framework'
-      ? readyFrameworks.map((f) => ({
+      ? activeFrameworks.map((f) => ({
           key: f.auditName,
           label: f.auditName,
           total: f.total,
           counts: f.counts,
           breakdown: f.breakdown,
+          notReviewed: f.notReviewed,
           unrated: f.unrated,
+          unratedBreakdown: f.unratedBreakdown,
+          notReviewedTotal: f.notReviewedTotal,
           isActive: f.auditName === currentAudit,
           clickable: Boolean(onSelectAudit),
         }))
@@ -164,7 +201,10 @@ export default function RiskHeatmap({
           total: d.total,
           counts: d.counts,
           breakdown: d.breakdown,
+          notReviewed: d.notReviewed,
           unrated: d.unrated,
+          unratedBreakdown: d.unratedBreakdown,
+          notReviewedTotal: d.notReviewedTotal,
           isActive: false,
           clickable: false,
         }));
@@ -181,8 +221,8 @@ export default function RiskHeatmap({
 
   const showMatrix =
     effectiveMode === 'framework'
-      ? readyFrameworks.length > 0
-      : Boolean(currentSummary?.ready && domainRows.length > 0);
+      ? activeFrameworks.length > 0
+      : Boolean(currentSummary?.hasActivity && domainRows.length > 0);
 
   return (
     <div
@@ -215,7 +255,7 @@ export default function RiskHeatmap({
           </span>
         </div>
 
-        {readyFrameworks.length > 0 && (
+        {activeFrameworks.length > 0 && (
           <div style={{ display: 'flex', gap: '6px' }}>
             <button
               type="button"
@@ -256,7 +296,7 @@ export default function RiskHeatmap({
       {showMatrix && (
         <div style={{ padding: '20px 24px', backgroundColor: '#F8FAFC' }}>
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: '6px', minWidth: '520px' }}>
+            <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: '6px', minWidth: '620px' }}>
               <thead>
                 <tr>
                   <th
@@ -268,7 +308,7 @@ export default function RiskHeatmap({
                       letterSpacing: '0.4px',
                       color: 'var(--text-secondary)',
                       padding: '6px 8px',
-                      width: '34%',
+                      width: '28%',
                     }}
                   >
                     {effectiveMode === 'framework' ? 'Framework' : `${currentAudit} — Domain`}
@@ -296,9 +336,23 @@ export default function RiskHeatmap({
                       fontWeight: '700',
                       textTransform: 'uppercase',
                       letterSpacing: '0.4px',
+                      color: '#475569',
+                      padding: '6px 8px',
+                      width: '14%',
+                    }}
+                  >
+                    Not Evaluated
+                  </th>
+                  <th
+                    style={{
+                      textAlign: 'center',
+                      fontSize: '11.5px',
+                      fontWeight: '700',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.4px',
                       color: 'var(--text-secondary)',
                       padding: '6px 8px',
-                      width: '10%',
+                      width: '9%',
                     }}
                   >
                     Total
@@ -345,6 +399,21 @@ export default function RiskHeatmap({
                       );
                     })}
                     <td
+                      title={formatNotReviewedTooltip(row.label, row.notReviewed, row.unrated, row.unratedBreakdown)}
+                      style={{
+                        textAlign: 'center',
+                        padding: '10px 8px',
+                        borderRadius: '8px',
+                        fontSize: '13.5px',
+                        fontWeight: row.notReviewedTotal > 0 ? '700' : '400',
+                        color: row.notReviewedTotal > 0 ? '#334155' : '#94A3B8',
+                        backgroundColor: row.notReviewedTotal > 0 ? '#E2E8F0' : '#F8FAFC',
+                        border: `1px solid ${row.notReviewedTotal > 0 ? '#CBD5E1' : '#E2E8F0'}`,
+                      }}
+                    >
+                      {row.notReviewedTotal}
+                    </td>
+                    <td
                       style={{
                         textAlign: 'center',
                         padding: '10px 8px',
@@ -378,7 +447,7 @@ export default function RiskHeatmap({
             }}
           >
             <span>
-              Counts reflect all evaluated controls. Hover any cell for compliance status breakdown.
+              Critical + High + Medium + Low + Not Evaluated always equals Total controls. Hover any cell for breakdown.
             </span>
             {effectiveMode === 'framework' && readyFrameworks.length < frameworkSummaries.length && (
               <span>

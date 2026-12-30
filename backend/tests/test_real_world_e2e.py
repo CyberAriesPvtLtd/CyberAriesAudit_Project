@@ -149,7 +149,11 @@ def e2e_env(monkeypatch_module=None):
     report_service.REPORTS_REGISTRY_PATH = orig_registry_path
     report_service.GENERATED_REPORTS_CACHE.clear()
     try:
-        os.unlink(tmp_reg.name)
+        if os.path.exists(tmp_reg.name):
+            os.unlink(tmp_reg.name)
+        archived = Path(tmp_reg.name).with_suffix(".migrated.json")
+        if archived.exists():
+            archived.unlink()
     except OSError:
         pass
 
@@ -594,6 +598,7 @@ def test_full_real_world_multi_tenant_audit_and_docx_report_flow(e2e_env):
 
     # 8. Auditor edits final auditor_notes & evaluates control
     final_auditor_note = "Final Auditor Finding: Signed policy verified; quarterly review cadence awaits committee sign-off."
+    final_recommendation = "Configure calendar-driven governance review workflow."
     eval_res = client.patch(
         f"/audit-control/{ac_a_id}/evaluate",
         json={
@@ -602,7 +607,7 @@ def test_full_real_world_multi_tenant_audit_and_docx_report_flow(e2e_env):
             "similar_issue": False,
             "root_cause_analysis": "Quarterly policy review tracker not yet automated.",
             "impact_analysis": "Potential delay in tracking policy amendments.",
-            "recommendation": "Configure calendar-driven governance review workflow.",
+            "recommendation": final_recommendation,
             "remediation_days": 30,
             "management_response": "CISO team scheduled Q4 committee review.",
             "auditor_notes": final_auditor_note,
@@ -621,30 +626,63 @@ def test_full_real_world_multi_tenant_audit_and_docx_report_flow(e2e_env):
     assert preview.json()["summary"]["company_name"] == "Meridian Securities Pvt Ltd"
     assert preview.json()["rows"][0]["cia"] == "C, I"
     assert preview.json()["rows"][0]["description"] != final_auditor_note
-    assert preview.json()["rows"][0]["recommendation"] == final_auditor_note
+    # On Partially Compliant / Non-Compliant, Section C recommendation takes priority over auditor_notes
+    assert preview.json()["rows"][0]["recommendation"] == final_recommendation
 
     gen = client.post(f"/api/reports/generate/{fw_a_id}", headers=_headers(aud_1_tok))
     assert gen.status_code == 200, gen.text
     rep_id = gen.json()["report"]["id"]
+    assert gen.json()["report"]["generated_by"] == auditor_1_id
+    assert gen.json()["evaluation_summary"]["all_controls_evaluated"] is True
     # Draft report alone does NOT mark the audit Completed
     assert client.get(f"/audit-framework/{fw_a_id}", headers=_headers(aud_1_tok)).json()["status"] == "In Progress"
 
-    # Before auditor approves: admin AND client MUST NOT see/preview/download Draft reports
+    # Before admin approves: CLIENT MUST NOT see/preview/download Draft reports
     assert client.get(f"/api/reports/list/{fw_a_id}", headers=_headers(client_a_tok)).json() == []
-    assert client.get(f"/api/reports/list/{fw_a_id}", headers=_headers(admin_token)).json() == []
     assert client.get(f"/api/reports/preview/{fw_a_id}", headers=_headers(client_a_tok)).status_code == 403
-    assert client.get(f"/api/reports/preview/{fw_a_id}", headers=_headers(admin_token)).status_code == 403
     assert client.get(f"/api/reports/download/{fw_a_id}", headers=_headers(client_a_tok)).status_code == 403
-    assert client.get(f"/api/reports/download/{fw_a_id}", headers=_headers(admin_token)).status_code == 403
-    # Admin cannot self-approve a report either
+    # Summary hides draft counts from clients
+    client_summary = client.get(f"/api/reports/summary/{fw_a_id}", headers=_headers(client_a_tok)).json()
+    assert client_summary["draft_count"] == 0
+    assert client_summary["has_approved_report"] is False
+
+    # Before admin approves: BOTH Auditor and Admin CAN list, preview, and download Draft reports
+    assert len(client.get(f"/api/reports/list/{fw_a_id}", headers=_headers(aud_1_tok)).json()) == 1
+    assert len(client.get(f"/api/reports/list/{fw_a_id}", headers=_headers(admin_token)).json()) == 1
+    assert client.get(f"/api/reports/preview/{fw_a_id}", headers=_headers(admin_token)).status_code == 200
+    assert client.get(f"/api/reports/download/{fw_a_id}", headers=_headers(admin_token)).status_code == 200
+    admin_summary = client.get(f"/api/reports/summary/{fw_a_id}", headers=_headers(admin_token)).json()
+    assert admin_summary["ready_for_approval"] is True
+    assert admin_summary["evaluated_controls"] == 1
+    assert admin_summary["total_controls"] == 1
+
+    # Auditor CANNOT approve/release a report (Admin only)
     assert client.put(
         f"/api/reports/{fw_a_id}/{rep_id}/status",
         json={"status": "Approved"},
-        headers=_headers(admin_token),
+        headers=_headers(aud_1_tok),
     ).status_code == 403
 
-    # Auditor CAN still list and download Draft report before approval
-    assert len(client.get(f"/api/reports/list/{fw_a_id}", headers=_headers(aud_1_tok)).json()) == 1
+    # Admin CANNOT approve a report with an invalid status
+    assert client.put(
+        f"/api/reports/{fw_a_id}/{rep_id}/status",
+        json={"status": "Published"},
+        headers=_headers(admin_token),
+    ).status_code == 400
+
+    # Admin CANNOT approve a partial report (fw_b_id still has unevaluated ac_b_id -> 409)
+    gen_b = client.post(f"/api/reports/generate/{fw_b_id}", headers=_headers(admin_token))
+    assert gen_b.status_code == 200, gen_b.text
+    rep_b_id = gen_b.json()["report"]["id"]
+    assert gen_b.json()["evaluation_summary"]["all_controls_evaluated"] is False
+    partial_appr = client.put(
+        f"/api/reports/{fw_b_id}/{rep_b_id}/status",
+        json={"status": "Approved"},
+        headers=_headers(admin_token),
+    )
+    assert partial_appr.status_code == 409, partial_appr.text
+    assert client.delete(f"/api/reports/{fw_b_id}/{rep_b_id}", headers=_headers(admin_token)).status_code == 200
+
     dl = client.get(f"/api/reports/download/{fw_a_id}", headers=_headers(aud_1_tok))
     assert dl.status_code == 200
     assert "wordprocessingml.document" in dl.headers["content-type"]
@@ -658,21 +696,24 @@ def test_full_real_world_multi_tenant_audit_and_docx_report_flow(e2e_env):
         )
         assert "Meridian CSCRF FY26" in xml
         assert "Meridian Securities Pvt Ltd" in all_xml
-        assert final_auditor_note in xml
+        assert final_recommendation in xml
         assert "C, I" in xml
         assert "Confidentiality, Integrity" not in xml
         # Ensure no unreplaced template placeholders remain
         leftover_placeholders = re.findall(r"\{\{[^{}]+\}\}", all_xml)
         assert not leftover_placeholders, f"Unreplaced DOCX placeholders: {leftover_placeholders}"
 
-    # Auditor approves the report -> now client A & admin CAN see/download; client B still gets 403
+    # Admin approves the fully evaluated report -> now client A CAN see/download; client B still gets 403
     approve_res = client.put(
         f"/api/reports/{fw_a_id}/{rep_id}/status",
         json={"status": "Approved"},
-        headers=_headers(aud_1_tok),
+        headers=_headers(admin_token),
     )
     assert approve_res.status_code == 200, approve_res.text
-    # Option B: once auditor approves the report (and all controls are evaluated), all portals see Completed
+    assert approve_res.json()["report"]["approved_by"] is not None
+    assert approve_res.json()["report"]["approved_by_name"] is not None
+    assert approve_res.json()["report"]["approved_at"] is not None
+    # Option B: once admin approves the report (and all controls are evaluated), all portals see Completed
     assert approve_res.json()["framework_status"] == "Completed"
     assert client.get(f"/audit-framework/{fw_a_id}", headers=_headers(aud_1_tok)).json()["status"] == "Completed"
     assert client.get(f"/audit-framework/{fw_a_id}", headers=_headers(admin_token)).json()["status"] == "Completed"
@@ -681,6 +722,9 @@ def test_full_real_world_multi_tenant_audit_and_docx_report_flow(e2e_env):
     assert len(client.get(f"/api/reports/list/{fw_a_id}", headers=_headers(admin_token)).json()) == 1
     assert client.get(f"/api/reports/download/{fw_a_id}", headers=_headers(admin_token)).status_code == 200
     assert client.get(f"/api/reports/download/{fw_a_id}", headers=_headers(client_b_tok)).status_code == 403
+
+    # Auditor CANNOT delete an Admin-approved report
+    assert client.delete(f"/api/reports/{fw_a_id}/{rep_id}", headers=_headers(aud_1_tok)).status_code == 403
 
     # Re-evaluating invalidates report cache -> updated note must appear on next download
     updated_note = "Updated Finding: Control upgraded to Compliant after committee minutes uploaded."
@@ -700,12 +744,52 @@ def test_full_real_world_multi_tenant_audit_and_docx_report_flow(e2e_env):
     with zipfile.ZipFile(io.BytesIO(dl_2.content)) as zf:
         xml_2 = zf.read("word/document.xml").decode("utf-8")
         assert updated_note in xml_2
+    # On-demand download after cache invalidation must NOT create a ghost Draft row
+    assert len(client.get(f"/api/reports/list/{fw_a_id}", headers=_headers(aud_1_tok)).json()) == 1
 
-    # Deleting the approved report reverts framework status back to In Progress
-    del_rep = client.delete(f"/api/reports/{fw_a_id}/{rep_id}", headers=_headers(aud_1_tok))
+    # Admin revoking an approved report reverts it to Draft, locks client access, and flips status to In Progress
+    revoke_res = client.put(
+        f"/api/reports/{fw_a_id}/{rep_id}/status",
+        json={"status": "Draft"},
+        headers=_headers(admin_token),
+    )
+    assert revoke_res.status_code == 200, revoke_res.text
+    assert revoke_res.json()["report"]["approved_by"] is None
+    assert revoke_res.json()["report"]["approved_at"] is None
+    assert revoke_res.json()["framework_status"] == "In Progress"
+    assert client.get(f"/api/reports/download/{fw_a_id}", headers=_headers(client_a_tok)).status_code == 403
+
+    # Admin re-approves then deletes the approved report -> framework status reverts back to In Progress
+    assert client.put(
+        f"/api/reports/{fw_a_id}/{rep_id}/status",
+        json={"status": "Approved"},
+        headers=_headers(admin_token),
+    ).status_code == 200
+    del_rep = client.delete(f"/api/reports/{fw_a_id}/{rep_id}", headers=_headers(admin_token))
     assert del_rep.status_code == 200, del_rep.text
     assert del_rep.json()["framework_status"] == "In Progress"
     assert client.get(f"/audit-framework/{fw_a_id}", headers=_headers(admin_token)).json()["status"] == "In Progress"
+
+    # Draft save (is_draft=True) must keep a pending control "In Progress", NOT "Completed"
+    draft_eval = client.patch(
+        f"/audit-control/{ac_b_id}/evaluate",
+        json={"compliance_status": "Compliant", "is_draft": True},
+        headers=_headers(admin_token),
+    )
+    assert draft_eval.status_code == 200, draft_eval.text
+    assert draft_eval.json()["status"] == "In Progress"
+
+    # Draft version numbers must never collide after deleting an earlier version
+    v1 = client.post(f"/api/reports/generate/{fw_a_id}", headers=_headers(aud_1_tok)).json()["report"]
+    assert "(Draft v1)" in v1["name"]
+    import time
+    time.sleep(0.01)
+    v2 = client.post(f"/api/reports/generate/{fw_a_id}", headers=_headers(aud_1_tok)).json()["report"]
+    assert "(Draft v2)" in v2["name"]
+    assert client.delete(f"/api/reports/{fw_a_id}/{v1['id']}", headers=_headers(aud_1_tok)).status_code == 200
+    time.sleep(0.01)
+    v3 = client.post(f"/api/reports/generate/{fw_a_id}", headers=_headers(aud_1_tok)).json()["report"]
+    assert "(Draft v3)" in v3["name"]
 
     # Deleting missing report returns 404
     assert client.delete(f"/api/reports/{fw_a_id}/missing-report-id", headers=_headers(aud_1_tok)).status_code == 404
@@ -734,6 +818,10 @@ def test_full_real_world_multi_tenant_audit_and_docx_report_flow(e2e_env):
         assert report_service.migrate_json_registry_to_db(db) == 0
         migrated = report_service.get_framework_reports(db, fw_a_id)
         assert any(r["id"] == "REP-LEGACY-001" for r in migrated)
+        # Deleting a migrated report must stay deleted even after restart re-runs migration
+        assert report_service.delete_report(db, fw_a_id, "REP-LEGACY-001") is True
+        assert report_service.migrate_json_registry_to_db(db) == 0
+        assert not any(r["id"] == "REP-LEGACY-001" for r in report_service.get_framework_reports(db, fw_a_id))
 
     # 10. Real-world password change check
     pwd_res = client.put(

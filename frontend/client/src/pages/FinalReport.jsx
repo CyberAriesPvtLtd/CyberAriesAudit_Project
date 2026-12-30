@@ -148,9 +148,9 @@ export default function FinalReport() {
           </h4>
           <p style={{ fontSize: '13px', color: 'var(--text-primary)', lineHeight: '1.5' }}>
             {unlocked ? (
-              <span>This audit report has been <strong>approved by your auditor</strong> and is ready to download (.docx).</span>
+              <span>This audit report has received <strong>final approval from CyberAries</strong> and is ready to download (.docx).</span>
             ) : (
-              <span>This audit report is currently <strong>locked</strong>. It unlocks only after your assigned auditor approves and releases the final report.</span>
+              <span>This audit report is currently <strong>locked</strong>. It unlocks only after CyberAries Admin approves and releases the final report.</span>
             )}
           </p>
         </div>
@@ -209,10 +209,10 @@ export default function FinalReport() {
               ) : (
                 reports.map((r) => (
                   <tr key={r.id}>
-                    <td style={{ fontWeight: '600', color: 'var(--text-primary)' }}>{r.file_name || r.name || 'Audit_Report.docx'}</td>
+                    <td style={{ fontWeight: '600', color: 'var(--text-primary)' }}>{r.name || r.filename || r.file_name || 'Audit_Report.docx'}</td>
                     <td>{currentAudit}</td>
                     <td>{currentUser?.companyName || '—'}</td>
-                    <td>{r.created_at ? new Date(r.created_at).toLocaleDateString() : '—'}</td>
+                    <td>{r.date || (r.created_at ? new Date(r.created_at).toLocaleDateString() : '—')}</td>
                     <td>
                       <span className={`badge ${r.status === 'Approved' ? 'badge-completed' : 'badge-pending'}`}>
                         {r.status || 'Generated'}

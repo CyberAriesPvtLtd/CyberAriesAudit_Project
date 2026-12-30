@@ -9,7 +9,7 @@ from app.models.audit_framework import AuditFramework
 from app.models.controls import Controls
 from app.models.user import User
 from app.services import report_service
-from app.services.audit_framework_service import sync_framework_status
+from app.services.audit_framework_service import lock_framework_row, sync_framework_status
 from app.utils.security import ensure_audit_control_access
 
 
@@ -38,10 +38,12 @@ def create_audit_control(db: Session, audit_control_data):
         control_id=audit_control_data.control_id,
     )
 
+    lock_framework_row(db, audit_control_data.framework_id)
     db.add(audit_control)
+    db.flush()
+    sync_framework_status(db, audit_control.framework_id, commit=False)
     db.commit()
     db.refresh(audit_control)
-    sync_framework_status(db, audit_control.framework_id)
     report_service.invalidate_report_cache(audit_control.framework_id)
 
     return audit_control
@@ -108,15 +110,23 @@ def update_audit_control(db: Session, audit_control_id: str, audit_control_data)
             raise HTTPException(status_code=404, detail="Assigned user not found")
 
     old_framework_id = audit_control.framework_id
+    target_framework_id = update_dict.get("framework_id") or old_framework_id
+    # Lock parent framework(s) in deterministic sorted order to prevent deadlocks
+    for fw_id in sorted({fid for fid in (old_framework_id, target_framework_id) if fid}):
+        lock_framework_row(db, fw_id)
+
     for key, value in update_dict.items():
         setattr(audit_control, key, value)
 
+    db.flush()
+    sync_framework_status(db, audit_control.framework_id, commit=False)
+    if old_framework_id and old_framework_id != audit_control.framework_id:
+        sync_framework_status(db, old_framework_id, commit=False)
     db.commit()
     db.refresh(audit_control)
-    sync_framework_status(db, audit_control.framework_id)
-    if old_framework_id and old_framework_id != audit_control.framework_id:
-        sync_framework_status(db, old_framework_id)
     report_service.invalidate_report_cache(audit_control.framework_id)
+    if old_framework_id and old_framework_id != audit_control.framework_id:
+        report_service.invalidate_report_cache(old_framework_id)
 
     return audit_control
 
@@ -157,6 +167,19 @@ def evaluate_audit_control(
     Auditor evaluates a control — sets compliance_status, risk_rating,
     auditor_notes, and optionally non-compliance fields.
     """
+    # Query base row without outer joins so row-level locking is PostgreSQL-safe
+    base_control = (
+        db.query(AuditControl)
+        .filter(AuditControl.id == audit_control_id)
+        .first()
+    )
+
+    if not base_control:
+        raise HTTPException(status_code=404, detail="Audit Control not found")
+
+    # Serialize concurrent evaluations and report approvals on the parent framework row
+    lock_framework_row(db, base_control.framework_id)
+
     audit_control = (
         db.query(AuditControl)
         .filter(AuditControl.id == audit_control_id)
@@ -175,16 +198,22 @@ def evaluate_audit_control(
         audit_control.assigned_to = current_user.id
 
     update_dict = evaluation_data.model_dump(exclude_unset=True)
+    is_draft = bool(update_dict.pop("is_draft", False))
     for key, value in update_dict.items():
         setattr(audit_control, key, value)
 
     audit_control.evaluated_at = datetime.now(timezone.utc)
-    if evaluation_data.compliance_status:
+    if is_draft:
+        if audit_control.status != "Completed":
+            audit_control.status = "In Progress"
+    elif evaluation_data.compliance_status:
         audit_control.status = "Completed"
 
+    # Flush and recompute AuditFramework.status atomically inside ONE commit
+    db.flush()
+    sync_framework_status(db, audit_control.framework_id, commit=False)
     db.commit()
     db.refresh(audit_control)
-    sync_framework_status(db, audit_control.framework_id)
     report_service.invalidate_report_cache(audit_control.framework_id)
 
     return audit_control

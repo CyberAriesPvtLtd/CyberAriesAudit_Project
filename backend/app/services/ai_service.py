@@ -227,7 +227,7 @@ OUTPUT FORMAT: Return ONLY a valid JSON object with the exact keys:
             )
             recommendations = (
                 f"1. Immediately commission and execute required assessments or remediation procedures mandated under {control_id}. "
-                f"2. Obtain certified audit sign-off (CERT-In / statutory body where applicable) and submit formal remediation closure within {default_days} days. "
+                f"2. Obtain reviewed audit sign-off (CERT-In / statutory body where applicable) and submit formal remediation closure within {default_days} days. "
                 f"3. Institute recurring calendar reviews to prevent recurring non-compliance."
             )
             return {

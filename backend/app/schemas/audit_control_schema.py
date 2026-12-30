@@ -36,6 +36,7 @@ class AuditControlEvaluate(BaseModel):
     management_response: Optional[str] = None
     auditor_notes: Optional[str] = None
     ai_notes: Optional[str] = None
+    is_draft: Optional[bool] = False
 
 
 class AISynthesizeRequest(BaseModel):

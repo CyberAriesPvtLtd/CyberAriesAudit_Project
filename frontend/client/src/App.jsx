@@ -3,6 +3,7 @@ import { HashRouter as Router, Routes, Route, Navigate, useLocation } from 'reac
 import { ClientProvider, useClient } from './context/ClientContext';
 import Sidebar from './components/Sidebar';
 import TopNav from './components/TopNav';
+import GlobalActionBlocker from './components/GlobalActionBlocker';
 
 // Import Pages
 import Login from './pages/Login';
@@ -168,6 +169,7 @@ function AppRoutes() {
 export default function App() {
   return (
     <ClientProvider>
+      <GlobalActionBlocker />
       <Router>
         <AppRoutes />
       </Router>

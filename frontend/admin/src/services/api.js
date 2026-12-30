@@ -1,14 +1,18 @@
 import axios from 'axios';
+import { attachWriteGuard } from './writeGuard';
 
 // Base URL — reads from Vite env variable, falls back to localhost for dev
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 const axiosClient = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
+
+attachWriteGuard(axiosClient);
 
 axiosClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('cyberaries_token');
@@ -162,6 +166,7 @@ export const uploadControlsExcel = async (file) => {
   formData.append('file', file);
   const { data } = await axiosClient.post('/controls/upload-excel', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 90000,
   });
   return data;
 };
@@ -209,6 +214,26 @@ export const updateAuditControl = async (id, updates) => {
 
 export const getAuditReports = async (frameworkId) => {
   const { data } = await axiosClient.get(`/api/reports/list/${frameworkId}`);
+  return data;
+};
+
+export const getReportSummary = async (frameworkId) => {
+  const { data } = await axiosClient.get(`/api/reports/summary/${frameworkId}`);
+  return data;
+};
+
+export const generateAuditReport = async (frameworkId) => {
+  const { data } = await axiosClient.post(`/api/reports/generate/${frameworkId}`);
+  return data;
+};
+
+export const updateAuditReportStatus = async (frameworkId, reportId, status) => {
+  const { data } = await axiosClient.put(`/api/reports/${frameworkId}/${reportId}/status`, { status });
+  return data;
+};
+
+export const deleteAuditReport = async (frameworkId, reportId) => {
+  const { data } = await axiosClient.delete(`/api/reports/${frameworkId}/${reportId}`);
   return data;
 };
 
@@ -263,6 +288,10 @@ const api = {
   getAuditControlsByFramework,
   updateAuditControl,
   getAuditReports,
+  getReportSummary,
+  generateAuditReport,
+  updateAuditReportStatus,
+  deleteAuditReport,
   getReportPreview,
   downloadAuditReport,
 };

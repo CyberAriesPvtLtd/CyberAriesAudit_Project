@@ -30,6 +30,11 @@ MIGRATION_STATEMENTS = [
     "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS reviewed_by VARCHAR REFERENCES \"user\"(id)",
     "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMP WITH TIME ZONE",
     "ALTER TABLE audit_control ALTER COLUMN evaluated_at TYPE TIMESTAMP WITH TIME ZONE",
+
+    # ── generated_reports table: admin approval & traceability columns ──
+    "ALTER TABLE generated_reports ADD COLUMN IF NOT EXISTS generated_by VARCHAR REFERENCES \"user\"(id) ON DELETE SET NULL",
+    "ALTER TABLE generated_reports ADD COLUMN IF NOT EXISTS approved_by VARCHAR REFERENCES \"user\"(id) ON DELETE SET NULL",
+    "ALTER TABLE generated_reports ADD COLUMN IF NOT EXISTS approved_at TIMESTAMP WITH TIME ZONE",
 ]
 
 

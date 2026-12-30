@@ -355,6 +355,40 @@ body {
   border-color: var(--border-focus);
 }
 
+.btn-outline {
+  background-color: #FFFFFF;
+  border-color: #CBD5E1;
+  color: #334155;
+}
+
+.btn-outline:hover:not(:disabled) {
+  background-color: #F8FAFC;
+  border-color: #94A3B8;
+  color: #0F172A;
+}
+
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 5px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.table-actions-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+
 .btn-block {
   width: 100%;
 }
@@ -906,6 +940,21 @@ body {
 
 .excel-table td.actions-td {
   overflow: visible;
+}
+
+.excel-table.auto-layout-table {
+  table-layout: auto;
+}
+
+.excel-table.auto-layout-table td {
+  overflow: visible;
+  white-space: normal;
+  height: auto;
+  padding: 14px 12px;
+}
+
+.excel-table.auto-layout-table th {
+  padding: 12px 12px;
 }
 
 .excel-table tr:hover td {

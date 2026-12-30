@@ -137,6 +137,7 @@ export default function AuditManagement() {
     setErrorMsg('');
     setEditForm({
       id: audit.id,
+      displayId: audit.displayId || audit.id,
       auditName: audit.auditName || `${audit.framework} Assessment`,
       company: audit.company,
       auditors: audit.auditors || [],
@@ -164,7 +165,7 @@ export default function AuditManagement() {
   };
 
   const handleDeleteAudit = async (audit) => {
-    if (!window.confirm(`Are you sure you want to delete audit ${audit.id} for ${audit.company}?`)) return;
+    if (!window.confirm(`Are you sure you want to delete audit ${audit.displayId || audit.auditName || audit.id} for ${audit.company}?`)) return;
     setErrorMsg('');
     try {
       await deleteAudit(audit.id);
@@ -174,7 +175,7 @@ export default function AuditManagement() {
   };
 
   const columns = [
-    { header: 'ID', accessor: 'id', sortable: true },
+    { header: 'ID', accessor: 'displayId', sortable: true },
     { header: 'Company', accessor: 'company', sortable: true },
     { header: 'Framework Type', accessor: 'framework', sortable: true },
     { header: 'Framework Category', accessor: 'category', sortable: true },
@@ -336,7 +337,7 @@ export default function AuditManagement() {
         columns={columns}
         data={audits}
         searchPlaceholder="Search by ID, company, framework, category, audit name..."
-        searchKeys={['id', 'company', 'framework', 'category', 'auditName']}
+        searchKeys={['displayId', 'id', 'company', 'framework', 'category', 'auditName']}
         filterOptions={filterOptions}
         actions={tableActions}
         onRowClick={(row) => navigate(`/audits/${row.id}`)}
@@ -542,7 +543,7 @@ export default function AuditManagement() {
           <div className="form-row">
             <div className="form-group">
               <label className="form-label">Audit ID</label>
-              <input type="text" className="form-input" value={editForm.id} disabled />
+              <input type="text" className="form-input" value={editForm.displayId || editForm.id} disabled />
             </div>
             <div className="form-group">
               <label className="form-label">Target FY</label>
@@ -693,7 +694,7 @@ export default function AuditManagement() {
                 disabled
               />
               <span style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                Auto-updated from control evaluations and auditor report approval.
+                Auto-updated from control evaluations and admin report approval.
               </span>
             </div>
           </div>
@@ -755,7 +756,7 @@ export default function AuditManagement() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', fontSize: '13.5px', borderBottom: '1px solid var(--border-color)', paddingBottom: '16px', marginBottom: '16px' }}>
               <div>
                 <span style={{ color: 'var(--text-secondary)', display: 'block' }}>Audit ID</span>
-                <strong style={{ color: 'var(--text-primary)' }}>{selectedAudit.id}</strong>
+                <strong style={{ color: 'var(--text-primary)' }}>{selectedAudit.displayId || selectedAudit.id}</strong>
               </div>
               <div>
                 <span style={{ color: 'var(--text-secondary)', display: 'block' }}>Audit Name</span>

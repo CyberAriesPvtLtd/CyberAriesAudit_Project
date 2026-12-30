@@ -169,14 +169,27 @@ export const ClientProvider = ({ children }) => {
                 // Evidence fetch failed — continue without evidence data
               }
 
+              const hasRejectedEvidence = evidenceFiles.some(f => f.status === 'Rejected');
+              const derivedClientStatus =
+                ac.status === 'Completed'
+                  ? 'Completed'
+                  : hasRejectedEvidence
+                    ? 'Action Required'
+                    : evidenceFiles.length > 0
+                      ? 'In Progress'
+                      : (!ac.status || ac.status === 'Pending' || ac.status === 'Pending Review')
+                        ? 'Action Required'
+                        : ac.status;
+
               return {
                 id: ac.id,
                 framework_id: ac.framework_id || fw.id,
                 frameworkId: ac.framework_id || fw.id,
                 name: ctrl.control_desc || 'Untitled Control',
+                reportDesc: ctrl.report_desc || '',
                 domain: ctrl.control_domain || '',
                 standard: rules.join(', ') || ctrl.control_id || '',
-                status: ac.status === 'Completed' ? 'Completed' : (evidenceFiles.length > 0 ? 'In Progress' : (ac.status || 'Action Required')),
+                status: derivedClientStatus,
                 complianceStatus: ac.compliance_status || null,
                 riskRating: ac.risk_rating || null,
                 auditorNotes: ac.auditor_notes || ac.ai_notes || '',
@@ -212,38 +225,53 @@ export const ClientProvider = ({ children }) => {
 
           controlsByAudit[auditName] = controlsWithEvidence;
 
-          // Build live findings from rejected evidence and non-compliant/partially compliant evaluations
+          // Build live findings — strictly ONE unified item per control
           const derivedFindings = [];
           controlsWithEvidence.forEach(c => {
             const rejectedFiles = (c.evidenceFiles || []).filter(f => f.status === 'Rejected');
-            rejectedFiles.forEach(rf => {
-              derivedFindings.push({
-                id: `${c.id}-${rf.evidenceItemId}`,
-                controlId: c.id,
-                controlName: c.standard || c.name,
-                type: 'Evidence Revision Requested',
-                severity: c.riskRating || 'High',
-                status: 'Pending Response',
-                description: rf.clientFeedback || rf.auditorNotes || `Uploaded evidence "${rf.name}" requires revision.`,
-                fileName: rf.name,
-                date: rf.date,
-              });
-            });
+            const isIssueStatus =
+              c.complianceStatus === 'Non-Compliant' ||
+              c.complianceStatus === 'Partially Compliant';
 
-            if (c.complianceStatus === 'Non-Compliant' || c.complianceStatus === 'Partially Compliant') {
-              derivedFindings.push({
-                id: c.id,
-                controlId: c.id,
-                controlName: c.standard || c.name,
-                type: `${c.complianceStatus} Observation`,
-                severity: c.riskRating || 'Medium',
-                status: c.status === 'Completed' ? 'Resolved' : 'Open',
-                description: c.auditorNotes || c.recommendation || c.rootCauseAnalysis || 'Auditor compliance observation recorded.',
-                recommendation: c.recommendation,
-                remediationDays: c.remediationDays,
-                date: c.evaluatedAt ? new Date(c.evaluatedAt).toISOString().split('T')[0] : '',
-              });
-            }
+            if (rejectedFiles.length === 0 && !isIssueStatus) return;
+
+            const hasRejected = rejectedFiles.length > 0;
+            const latestRejectedDate = rejectedFiles
+              .map(rf => rf.date)
+              .filter(Boolean)
+              .sort()
+              .slice(-1)[0] || '';
+            const evalDate = c.evaluatedAt ? new Date(c.evaluatedAt).toISOString().split('T')[0] : '';
+
+            const findingType = (isIssueStatus && hasRejected)
+              ? `${c.complianceStatus} • Revision Needed`
+              : isIssueStatus
+                ? `${c.complianceStatus} Observation`
+                : 'Evidence Revision Requested';
+
+            const observationText = isIssueStatus
+              ? (c.auditorNotes || c.recommendation || c.rootCauseAnalysis || 'Auditor compliance observation recorded.')
+              : '';
+
+            derivedFindings.push({
+              id: c.id,
+              controlId: c.id,
+              controlName: c.standard || c.name,
+              type: findingType,
+              complianceStatus: isIssueStatus ? c.complianceStatus : null,
+              severity: c.riskRating || (hasRejected ? 'High' : 'Medium'),
+              status: hasRejected ? 'Pending Response' : 'Open',
+              description: observationText,
+              rejectedFiles: rejectedFiles.map(rf => ({
+                id: rf.evidenceItemId || rf.name,
+                name: rf.name,
+                feedback: rf.clientFeedback || rf.auditorNotes || `Uploaded evidence "${rf.name}" requires revision.`,
+                date: rf.date || '',
+              })),
+              recommendation: c.recommendation,
+              remediationDays: c.remediationDays,
+              date: evalDate || latestRejectedDate,
+            });
           });
           findingsByAudit[auditName] = derivedFindings;
 

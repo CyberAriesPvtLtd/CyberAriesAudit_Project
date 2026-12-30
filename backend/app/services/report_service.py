@@ -3,6 +3,7 @@ import json
 import io
 import os
 import re
+import uuid
 import zipfile
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
@@ -18,6 +19,7 @@ from app.models.audit_control import AuditControl
 from app.models.controls import Controls
 from app.models.company import Company
 from app.models.generated_report import GeneratedReport
+from app.models.user import User
 
 # ─── Template Configuration ──────────────────────────────────────────
 TEMPLATE_FILE_NAME = "cscrf_report_template_v2.docx"
@@ -95,7 +97,86 @@ def migrate_json_registry_to_db(db: Session) -> int:
 
     if imported:
         db.commit()
+
+    # Archive the legacy JSON file once processed so deleted reports are never
+    # re-imported on future backend restarts / uvicorn reloads.
+    try:
+        archived_path = REPORTS_REGISTRY_PATH.with_suffix(".migrated.json")
+        os.replace(REPORTS_REGISTRY_PATH, archived_path)
+    except OSError as e:
+        print(f"[CyberAries] Warning: Could not archive legacy reports registry: {e}")
+
     return imported
+
+
+def _resolve_user_names(db: Session, user_ids: List[Optional[str]]) -> Dict[str, str]:
+    ids = {uid for uid in user_ids if uid}
+    if not ids:
+        return {}
+    rows = db.query(User.id, User.name).filter(User.id.in_(list(ids))).all()
+    return {uid: name for uid, name in rows}
+
+
+def _serialize_report(db: Session, record: GeneratedReport) -> Dict[str, Any]:
+    names = _resolve_user_names(db, [record.generated_by, record.approved_by])
+    return record.to_dict(user_names=names)
+
+
+def get_framework_evaluation_summary(db: Session, framework_id: str) -> Dict[str, Any]:
+    """Return authoritative PostgreSQL evaluation counts across all controls in a framework."""
+    statuses = [
+        row[0]
+        for row in db.query(AuditControl.status)
+        .filter(AuditControl.framework_id == framework_id)
+        .all()
+    ]
+    total = len(statuses)
+    evaluated = sum(1 for st in statuses if st in ("Completed", "Approved"))
+    in_progress = sum(1 for st in statuses if st in ("In Progress", "Under AI Analysis"))
+    return {
+        "total_controls": total,
+        "evaluated_controls": evaluated,
+        "in_progress_controls": in_progress,
+        "pending_controls": max(0, total - evaluated - in_progress),
+        "all_controls_evaluated": total > 0 and evaluated == total,
+    }
+
+
+def get_report_summary(
+    db: Session,
+    framework_id: str,
+    include_drafts: bool = True,
+) -> Dict[str, Any]:
+    """Return combined evaluation + report release summary for a framework."""
+    framework = db.query(AuditFramework).filter(AuditFramework.id == framework_id).first()
+    if not framework:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Audit Framework '{framework_id}' not found.",
+        )
+    eval_summary = get_framework_evaluation_summary(db, framework_id)
+    all_reports = get_framework_reports(db, framework_id)
+    approved_reports = [
+        r for r in all_reports if str(r.get("status", "")).strip().lower() == "approved"
+    ]
+    draft_reports = [
+        r for r in all_reports if str(r.get("status", "")).strip().lower() != "approved"
+    ]
+    draft_count = len(draft_reports) if include_drafts else 0
+    approved_count = len(approved_reports)
+    return {
+        "framework_id": framework_id,
+        "framework_status": framework.status,
+        **eval_summary,
+        "draft_count": draft_count,
+        "approved_count": approved_count,
+        "has_approved_report": approved_count > 0,
+        "ready_for_approval": (
+            include_drafts and eval_summary["all_controls_evaluated"] and draft_count > 0
+        ),
+        "latest_approved_report": approved_reports[0] if approved_reports else None,
+        "latest_report": (all_reports[0] if (include_drafts and all_reports) else (approved_reports[0] if approved_reports else None)),
+    }
 
 
 def record_generated_report(
@@ -113,6 +194,8 @@ def record_generated_report(
         record.status = report_info.get("status", "Draft")
         record.date = report_info["date"]
         record.download_url = report_info["download_url"]
+        if report_info.get("generated_by") is not None:
+            record.generated_by = report_info.get("generated_by")
         record.updated_at = datetime.now(timezone.utc)
     else:
         record = GeneratedReport(
@@ -124,11 +207,12 @@ def record_generated_report(
             status=report_info.get("status", "Draft"),
             date=report_info["date"],
             download_url=report_info["download_url"],
+            generated_by=report_info.get("generated_by"),
         )
         db.add(record)
     db.commit()
     db.refresh(record)
-    return record.to_dict()
+    return _serialize_report(db, record)
 
 
 def get_framework_reports(db: Session, framework_id: str) -> List[Dict[str, Any]]:
@@ -138,11 +222,16 @@ def get_framework_reports(db: Session, framework_id: str) -> List[Dict[str, Any]
         .order_by(GeneratedReport.created_at.desc(), GeneratedReport.id.desc())
         .all()
     )
-    return [row.to_dict() for row in rows]
+    user_ids: List[Optional[str]] = []
+    for row in rows:
+        user_ids.append(row.generated_by)
+        user_ids.append(row.approved_by)
+    names = _resolve_user_names(db, user_ids)
+    return [row.to_dict(user_names=names) for row in rows]
 
 
 def get_approved_framework_reports(db: Session, framework_id: str) -> List[Dict[str, Any]]:
-    """Return only reports approved by the auditor."""
+    """Return only reports approved and released by an administrator."""
     return [
         r for r in get_framework_reports(db, framework_id)
         if str(r.get("status", "")).strip().lower() == "approved"
@@ -150,17 +239,16 @@ def get_approved_framework_reports(db: Session, framework_id: str) -> List[Dict[
 
 
 def has_approved_report(db: Session, framework_id: str) -> bool:
-    """True when at least one report for the framework has been approved by the auditor."""
+    """True when at least one report for the framework has been approved and released."""
     return len(get_approved_framework_reports(db, framework_id)) > 0
 
 
-def update_report_status(
+def get_report_by_id(
     db: Session,
     framework_id: str,
     report_id: str,
-    new_status: str,
-) -> Optional[Dict[str, Any]]:
-    record = (
+) -> Optional[GeneratedReport]:
+    return (
         db.query(GeneratedReport)
         .filter(
             GeneratedReport.id == report_id,
@@ -168,16 +256,41 @@ def update_report_status(
         )
         .first()
     )
+
+
+def update_report_status(
+    db: Session,
+    framework_id: str,
+    report_id: str,
+    new_status: str,
+    approved_by: Optional[str] = None,
+    commit: bool = True,
+) -> Optional[Dict[str, Any]]:
+    record = get_report_by_id(db, framework_id, report_id)
     if not record:
         return None
     record.status = new_status
+    if new_status == "Approved":
+        record.approved_by = approved_by
+        record.approved_at = datetime.now(timezone.utc)
+    else:
+        record.approved_by = None
+        record.approved_at = None
     record.updated_at = datetime.now(timezone.utc)
-    db.commit()
-    db.refresh(record)
-    return record.to_dict()
+    if commit:
+        db.commit()
+        db.refresh(record)
+    else:
+        db.flush()
+    return _serialize_report(db, record)
 
 
-def delete_report(db: Session, framework_id: str, report_id: str) -> bool:
+def delete_report(
+    db: Session,
+    framework_id: str,
+    report_id: str,
+    commit: bool = True,
+) -> bool:
     record = (
         db.query(GeneratedReport)
         .filter(
@@ -189,8 +302,11 @@ def delete_report(db: Session, framework_id: str, report_id: str) -> bool:
     if not record:
         return False
     db.delete(record)
-    db.commit()
-    invalidate_report_cache(framework_id)
+    if commit:
+        db.commit()
+        invalidate_report_cache(framework_id)
+    else:
+        db.flush()
     return True
 
 # ─── Verified Canonical SEBI CSCRF Finding Titles ────────────────────
@@ -470,12 +586,25 @@ def _map_control_to_row(idx: int, ac: AuditControl) -> Dict[str, Any]:
     else:
         impact_str = "-"
 
-    # 10. Recommendations / Corrective Actions: auditor_notes -> ac.recommendation -> ai_notes -> Compliant Excel default -> status fallback
+    # 10. Recommendations / Corrective Actions:
+    #     - Non-Compliant / Partially Compliant: ac.recommendation (Section C) -> auditor_notes -> ai_notes -> fallback
+    #     - Compliant / Not Applicable: auditor_notes (Section B) -> ai_notes -> Compliant Excel default -> fallback
     auditor_obs = _clean_str(getattr(ac, "auditor_notes", None))
     raw_recom = _clean_str(getattr(ac, "recommendation", None))
     ai_obs = _clean_str(getattr(ac, "ai_notes", None))
     ctrl_recom = _clean_str(getattr(ctrl, "default_recommendation", None))
-    if auditor_obs != "-":
+    if status_str in ("Non-Compliant", "Partially Compliant"):
+        if raw_recom != "-":
+            recommendation_str = raw_recom
+        elif auditor_obs != "-":
+            recommendation_str = auditor_obs
+        elif ai_obs != "-":
+            recommendation_str = ai_obs
+        elif status_str == "Partially Compliant":
+            recommendation_str = "Complete pending implementation and submit updated documentation."
+        else:
+            recommendation_str = "Deploy required controls and submit verified compliance artifacts."
+    elif auditor_obs != "-":
         recommendation_str = auditor_obs
     elif raw_recom != "-":
         recommendation_str = raw_recom
@@ -485,10 +614,6 @@ def _map_control_to_row(idx: int, ac: AuditControl) -> Dict[str, Any]:
         recommendation_str = ctrl_recom if ctrl_recom != "-" else "Review policy annually."
     elif status_str == "Not Applicable":
         recommendation_str = "Reassess applicability periodically."
-    elif status_str == "Partially Compliant":
-        recommendation_str = "Complete pending implementation and submit updated documentation."
-    elif status_str == "Non-Compliant":
-        recommendation_str = "Deploy required controls and submit verified compliance artifacts."
     else:
         recommendation_str = "-"
 
@@ -1037,7 +1162,12 @@ def _fetch_report_framework_and_controls(
     return framework, audit_controls
 
 
-def generate_report(db: Session, framework_id: str) -> Tuple[io.BytesIO, str, Dict[str, Any]]:
+def generate_report(
+    db: Session,
+    framework_id: str,
+    persist_record: bool = True,
+    generated_by: Optional[str] = None,
+) -> Tuple[io.BytesIO, str, Optional[Dict[str, Any]]]:
     """
     Fetch evaluated audit controls from PostgreSQL for framework_id,
     map actual persisted evaluation and control values to the template,
@@ -1074,10 +1204,20 @@ def generate_report(db: Session, framework_id: str) -> Tuple[io.BytesIO, str, Di
         datetime.now(timezone.utc),
     )
 
+    if not persist_record:
+        return doc_buffer, filename, None
+
+    # Lock parent framework row so concurrent draft compilations get strictly unique version numbers
+    db.query(AuditFramework).filter(AuditFramework.id == framework_id).with_for_update().first()
     existing_reports = get_framework_reports(db, framework_id)
-    version_num = len(existing_reports) + 1
+    max_version = 0
+    for rep in existing_reports:
+        m = re.search(r"\(Draft v(\d+)\)", str(rep.get("name", "")))
+        if m:
+            max_version = max(max_version, int(m.group(1)))
+    version_num = max(max_version, len(existing_reports)) + 1
     report_record = {
-        "id": f"REP-{int(datetime.now(timezone.utc).timestamp() * 1000)}",
+        "id": f"REP-{int(datetime.now(timezone.utc).timestamp() * 1000)}-{uuid.uuid4().hex[:6]}",
         "name": f"{audit_name} CSCRF Audit Report (Draft v{version_num}).docx",
         "filename": filename,
         "period": getattr(framework, "target_fy", "FY 2025-26") or "FY 2025-26",
@@ -1086,6 +1226,7 @@ def generate_report(db: Session, framework_id: str) -> Tuple[io.BytesIO, str, Di
         "framework_id": framework_id,
         "frameworkId": framework_id,
         "download_url": f"/api/reports/download/{framework_id}",
+        "generated_by": generated_by,
     }
     report_record = record_generated_report(db, framework_id, report_record)
 
@@ -1095,7 +1236,7 @@ def generate_report(db: Session, framework_id: str) -> Tuple[io.BytesIO, str, Di
 def get_or_generate_report(db: Session, framework_id: str) -> Tuple[io.BytesIO, str]:
     """
     Retrieve an existing generated report from memory cache,
-    or generate it on demand if not yet cached.
+    or render it on demand without creating a duplicate Draft DB record.
     """
     if framework_id in GENERATED_REPORTS_CACHE:
         raw_bytes, filename, _ = GENERATED_REPORTS_CACHE[framework_id]
@@ -1103,7 +1244,7 @@ def get_or_generate_report(db: Session, framework_id: str) -> Tuple[io.BytesIO, 
         buf.seek(0)
         return buf, filename
 
-    buf, fn, _ = generate_report(db, framework_id)
+    buf, fn, _ = generate_report(db, framework_id, persist_record=False)
     return buf, fn
 
 

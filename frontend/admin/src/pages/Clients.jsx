@@ -104,7 +104,7 @@ export default function Clients() {
   };
 
   const columns = [
-    { header: 'ID', accessor: 'id', sortable: true },
+    { header: 'ID', accessor: 'displayId', sortable: true },
     { header: 'Full Name', accessor: 'name', sortable: true },
     { header: 'Client Company', accessor: 'company', sortable: true },
     { header: 'Official Email', accessor: 'email', sortable: true },
@@ -244,8 +244,8 @@ export default function Clients() {
       <ExcelTable
         columns={columns}
         data={clients}
-        searchPlaceholder="Search by name, company, email, username..."
-        searchKeys={['name', 'company', 'email', 'username']}
+        searchPlaceholder="Search by ID, name, company, email, username..."
+        searchKeys={['displayId', 'name', 'company', 'email', 'username']}
         filterOptions={filterOptions}
         actions={tableActions}
         tableName="Clients_Registry"

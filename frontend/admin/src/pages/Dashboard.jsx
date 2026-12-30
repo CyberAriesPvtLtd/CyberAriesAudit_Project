@@ -156,7 +156,7 @@ export default function Dashboard() {
                   ) : (
                     pendingAudits.map((a) => (
                       <tr key={a.id}>
-                        <td style={{ fontWeight: '600' }}>{a.id}</td>
+                        <td style={{ fontWeight: '600' }}>{a.displayId || a.id}</td>
                         <td>{a.company}</td>
                         <td>{a.auditors?.length > 0 ? a.auditors.join(', ') : 'Unassigned'}</td>
                         <td>{a.category || a.framework}</td>

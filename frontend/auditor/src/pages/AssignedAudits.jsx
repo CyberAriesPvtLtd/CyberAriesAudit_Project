@@ -145,7 +145,7 @@ const AssignedAudits = () => {
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                 <CheckCircle size={12} style={{ color: '#10B981' }} />
-                                <span>{auditDetails.progress.completed} Certified</span>
+                                <span>{auditDetails.progress.completed} Evaluated</span>
                               </div>
                             </div>
                           </div>

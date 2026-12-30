@@ -68,10 +68,25 @@ export const AppProvider = ({ children }) => {
   }, []);
 
   // ─── Helpers: Map backend payloads to frontend shapes ──────────
+  const assignDisplayIds = (items, prefix) => {
+    const ordered = [...items].sort((a, b) => {
+      const tA = new Date(a.createdAtRaw || a.createdDate || 0).getTime();
+      const tB = new Date(b.createdAtRaw || b.createdDate || 0).getTime();
+      if (tA !== tB) return tA - tB;
+      return String(a.id).localeCompare(String(b.id));
+    });
+    const codeMap = new Map();
+    ordered.forEach((item, idx) => {
+      codeMap.set(item.id, `${prefix}-${String(idx + 1).padStart(3, '0')}`);
+    });
+    return items.map((item) => ({ ...item, displayId: codeMap.get(item.id) }));
+  };
+
   const mapCompanyFromDb = (dbCompany) => ({
     id: dbCompany.id,
     name: dbCompany.company_name,
     registrationNumber: dbCompany.registration_no,
+    createdAtRaw: dbCompany.created_at || '',
     createdDate: dbCompany.created_at
       ? new Date(dbCompany.created_at).toISOString().split('T')[0]
       : '',
@@ -87,6 +102,7 @@ export const AppProvider = ({ children }) => {
       role: dbUser.role,
       company: company?.name || 'Unassigned',
       company_id: dbUser.company_id || null,
+      createdAtRaw: dbUser.created_at || '',
       createdDate: dbUser.created_at
         ? new Date(dbUser.created_at).toISOString().split('T')[0]
         : '',
@@ -119,6 +135,7 @@ export const AppProvider = ({ children }) => {
     role: dbUser.role,
     company_id: dbUser.company_id || null,
     companyId: dbUser.company_id || null,
+    createdAtRaw: dbUser.created_at || '',
     createdDate: dbUser.created_at
       ? new Date(dbUser.created_at).toISOString().split('T')[0]
       : '',
@@ -147,6 +164,7 @@ export const AppProvider = ({ children }) => {
       assigned_auditors: dbAudit.assigned_auditors || [],
       targetFY: dbAudit.target_fy,
       status: dbAudit.status || 'Pending',
+      createdAtRaw: dbAudit.created_at || '',
       createdDate: dbAudit.created_at
         ? new Date(dbAudit.created_at).toISOString().split('T')[0]
         : '',
@@ -183,16 +201,25 @@ export const AppProvider = ({ children }) => {
         api.getAuditFrameworks(),
       ]);
 
-      const mappedCompanies = (dbCompanies || []).map(mapCompanyFromDb);
+      const mappedCompanies = assignDisplayIds(
+        (dbCompanies || []).map(mapCompanyFromDb),
+        'CMP'
+      );
       setCompanies(mappedCompanies);
 
       const usersList = dbUsers || [];
-      const mappedClients = usersList
-        .filter((u) => String(u.role).toLowerCase() === 'client')
-        .map((u) => mapUserToClient(u, mappedCompanies));
-      const mappedAuditors = usersList
-        .filter((u) => String(u.role).toLowerCase() === 'auditor')
-        .map(mapUserToAuditor);
+      const mappedClients = assignDisplayIds(
+        usersList
+          .filter((u) => String(u.role).toLowerCase() === 'client')
+          .map((u) => mapUserToClient(u, mappedCompanies)),
+        'CL'
+      );
+      const mappedAuditors = assignDisplayIds(
+        usersList
+          .filter((u) => String(u.role).toLowerCase() === 'auditor')
+          .map(mapUserToAuditor),
+        'AUD'
+      );
 
       setClients(mappedClients);
       setAuditors(mappedAuditors);
@@ -200,8 +227,11 @@ export const AppProvider = ({ children }) => {
       const mappedControls = (dbControls || []).map(mapControlFromDb);
       setRulebook(mappedControls);
 
-      const mappedAudits = (dbAudits || []).map((a) =>
-        mapAuditFromDb(a, mappedCompanies, mappedAuditors)
+      const mappedAudits = assignDisplayIds(
+        (dbAudits || []).map((a) =>
+          mapAuditFromDb(a, mappedCompanies, mappedAuditors)
+        ),
+        'AF'
       );
       setAudits(mappedAudits);
     } catch (err) {
@@ -258,7 +288,7 @@ export const AppProvider = ({ children }) => {
       registration_no: company.registrationNumber,
     });
     const mapped = mapCompanyFromDb(created);
-    setCompanies((prev) => [...prev, mapped]);
+    setCompanies((prev) => assignDisplayIds([...prev, mapped], 'CMP'));
     logActivity(actorName, 'Company', `Added new company: ${mapped.name}`);
     return mapped;
   };
@@ -269,7 +299,12 @@ export const AppProvider = ({ children }) => {
       registration_no: updatedCompany.registrationNumber,
     });
     const mapped = mapCompanyFromDb(updated);
-    setCompanies((prev) => prev.map((c) => (c.id === mapped.id ? mapped : c)));
+    setCompanies((prev) =>
+      assignDisplayIds(
+        prev.map((c) => (c.id === mapped.id ? mapped : c)),
+        'CMP'
+      )
+    );
     await fetchDataFromBackend();
     logActivity(actorName, 'Company', `Updated company: ${mapped.name}`);
     return mapped;
@@ -277,7 +312,7 @@ export const AppProvider = ({ children }) => {
 
   const deleteCompany = async (companyId) => {
     await api.deleteCompany(companyId);
-    setCompanies((prev) => prev.filter((c) => c.id !== companyId));
+    setCompanies((prev) => assignDisplayIds(prev.filter((c) => c.id !== companyId), 'CMP'));
     logActivity(actorName, 'Company', `Deleted company ${companyId}`);
   };
 
@@ -293,7 +328,7 @@ export const AppProvider = ({ children }) => {
       company_id: company?.id || null,
     });
     const mapped = mapUserToClient(created, companies);
-    setClients((prev) => [...prev, mapped]);
+    setClients((prev) => assignDisplayIds([...prev, mapped], 'CL'));
     logActivity(actorName, 'Client', `Added new client: ${mapped.name} (${mapped.company})`);
     return mapped;
   };
@@ -301,15 +336,20 @@ export const AppProvider = ({ children }) => {
   const reassignClientCompany = async (userId, companyId) => {
     const updated = await api.reassignUserCompany(userId, companyId || null);
     const mapped = mapUserToClient(updated, companies);
-    setClients((prev) => prev.map((c) => (c.id === mapped.id ? mapped : c)));
+    setClients((prev) =>
+      assignDisplayIds(
+        prev.map((c) => (c.id === mapped.id ? mapped : c)),
+        'CL'
+      )
+    );
     logActivity(actorName, 'Client', `Reassigned company for client ${mapped.name}`);
     return mapped;
   };
 
   const deleteUserAccount = async (userId, userLabel = userId) => {
     await api.deleteUser(userId);
-    setClients((prev) => prev.filter((c) => c.id !== userId));
-    setAuditors((prev) => prev.filter((a) => a.id !== userId));
+    setClients((prev) => assignDisplayIds(prev.filter((c) => c.id !== userId), 'CL'));
+    setAuditors((prev) => assignDisplayIds(prev.filter((a) => a.id !== userId), 'AUD'));
     logActivity(actorName, 'Security', `Deleted user account: ${userLabel}`);
   };
 
@@ -323,7 +363,7 @@ export const AppProvider = ({ children }) => {
       company_id: null,
     });
     const mapped = mapUserToAuditor(created);
-    setAuditors((prev) => [...prev, mapped]);
+    setAuditors((prev) => assignDisplayIds([...prev, mapped], 'AUD'));
     logActivity(actorName, 'Auditor', `Registered new auditor: ${mapped.name}`);
     return mapped;
   };
@@ -355,8 +395,8 @@ export const AppProvider = ({ children }) => {
 
     const created = await api.createAuditFramework(payload);
     const mapped = mapAuditFromDb(created, companies, auditors);
-    setAudits((prev) => [...prev, mapped]);
-    logActivity(actorName, 'Audit', `Created new audit ${mapped.id} for ${company.name}`);
+    setAudits((prev) => assignDisplayIds([...prev, mapped], 'AF'));
+    logActivity(actorName, 'Audit', `Created new audit ${mapped.auditName || mapped.id} for ${company.name}`);
     return mapped;
   };
 
@@ -386,14 +426,23 @@ export const AppProvider = ({ children }) => {
 
     const updated = await api.updateAuditFramework(auditData.id, payload);
     const mapped = mapAuditFromDb(updated, companies, auditors);
-    setAudits((prev) => prev.map((a) => (a.id === auditData.id ? mapped : a)));
-    logActivity(actorName, 'Audit', `Updated details for audit ${auditData.id}`);
+    setAudits((prev) =>
+      assignDisplayIds(
+        prev.map((a) => (a.id === auditData.id ? mapped : a)),
+        'AF'
+      )
+    );
+    // Keep cached control assignments in sync when framework auditors change
+    if (auditControls[auditData.id]) {
+      fetchAuditControls(auditData.id).catch(() => {});
+    }
+    logActivity(actorName, 'Audit', `Updated details for audit ${auditData.displayId || auditData.auditName || auditData.id}`);
     return mapped;
   };
 
   const deleteAudit = async (auditId) => {
     await api.deleteAuditFramework(auditId);
-    setAudits((prev) => prev.filter((a) => a.id !== auditId));
+    setAudits((prev) => assignDisplayIds(prev.filter((a) => a.id !== auditId), 'AF'));
     setAuditControls((prev) => {
       const next = { ...prev };
       delete next[auditId];
@@ -666,6 +715,13 @@ export const AppProvider = ({ children }) => {
     await assignControlsToAuditor(auditId, [controlId], newAuditorName);
   };
 
+  const syncAuditStatusLocal = useCallback((auditId, newStatus) => {
+    if (!auditId || !newStatus) return;
+    setAudits((prev) =>
+      prev.map((a) => (a.id === auditId ? { ...a, status: newStatus } : a))
+    );
+  }, []);
+
   const getAuditControlMetrics = (auditId) => {
     const list = getAuditControls(auditId);
     const total = list.length;
@@ -740,6 +796,7 @@ export const AppProvider = ({ children }) => {
         fetchAuditControls,
         assignControlsToAuditor,
         reassignControlAuditor,
+        syncAuditStatusLocal,
         getAuditControlMetrics,
       }}
     >

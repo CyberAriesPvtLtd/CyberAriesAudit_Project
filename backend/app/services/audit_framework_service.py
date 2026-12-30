@@ -41,7 +41,25 @@ def compute_framework_status(db: Session, framework_id: str) -> str:
     return "Pending"
 
 
-def sync_framework_status(db: Session, framework_id: str) -> Optional[AuditFramework]:
+def lock_framework_row(db: Session, framework_id: str) -> Optional[AuditFramework]:
+    """
+    Acquire a row-level lock on AuditFramework (no outer joins, PostgreSQL-safe)
+    to serialize concurrent control evaluations and report status transitions.
+    No-op on SQLite; emits SELECT ... FOR UPDATE on PostgreSQL.
+    """
+    return (
+        db.query(AuditFramework)
+        .filter(AuditFramework.id == framework_id)
+        .with_for_update()
+        .first()
+    )
+
+
+def sync_framework_status(
+    db: Session,
+    framework_id: str,
+    commit: bool = True,
+) -> Optional[AuditFramework]:
     """Recompute and persist AuditFramework.status for a single framework."""
     audit_framework = (
         db.query(AuditFramework)
@@ -54,8 +72,11 @@ def sync_framework_status(db: Session, framework_id: str) -> Optional[AuditFrame
     new_status = compute_framework_status(db, framework_id)
     if audit_framework.status != new_status:
         audit_framework.status = new_status
-        db.commit()
-        db.refresh(audit_framework)
+        if commit:
+            db.commit()
+            db.refresh(audit_framework)
+        else:
+            db.flush()
     return audit_framework
 
 
@@ -192,7 +213,7 @@ def update_audit_framework(db: Session, audit_framework_id: str, audit_data):
         raise HTTPException(status_code=404, detail="Audit Framework not found")
 
     update_dict = audit_data.model_dump(exclude_unset=True)
-    # Status is auto-managed from control evaluations and auditor report approval.
+    # Status is auto-managed from control evaluations and admin report approval.
     update_dict.pop("status", None)
 
     if "company_id" in update_dict and update_dict["company_id"] is not None:
@@ -200,8 +221,33 @@ def update_audit_framework(db: Session, audit_framework_id: str, audit_data):
         if not company:
             raise HTTPException(status_code=404, detail="Company not found")
 
+    old_auditors = set(audit_framework.assigned_auditors or [])
+    removed_auditors = set()
+    if "assigned_auditors" in update_dict:
+        new_auditors_list = list(update_dict["assigned_auditors"] or [])
+        if new_auditors_list:
+            found_ids = {
+                row[0]
+                for row in db.query(User.id).filter(User.id.in_(new_auditors_list)).all()
+            }
+            missing = [uid for uid in new_auditors_list if uid not in found_ids]
+            if missing:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Assigned auditor(s) not found: {', '.join(missing)}",
+                )
+        update_dict["assigned_auditors"] = new_auditors_list
+        removed_auditors = old_auditors - set(new_auditors_list)
+
     for key, value in update_dict.items():
         setattr(audit_framework, key, value)
+
+    # Unassign controls that belonged to auditors removed from this framework
+    if removed_auditors:
+        db.query(AuditControl).filter(
+            AuditControl.framework_id == audit_framework_id,
+            AuditControl.assigned_to.in_(list(removed_auditors)),
+        ).update({AuditControl.assigned_to: None}, synchronize_session=False)
 
     db.commit()
     sync_framework_status(db, audit_framework_id)

@@ -1,7 +1,9 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import api from '../services/api';
 import Modal from './Modal';
+import ReportPreviewModal from './ReportPreviewModal';
 import {
   ArrowLeft,
   Search,
@@ -15,6 +17,12 @@ import {
   ClipboardList,
   ChevronDown,
   X,
+  FileText,
+  Download,
+  ShieldCheck,
+  RotateCcw,
+  Trash2,
+  Eye,
 } from 'lucide-react';
 
 export default function AuditDetailsPage({ audit: auditProp, onBack: onBackProp, onOpenEdit }) {
@@ -27,6 +35,7 @@ export default function AuditDetailsPage({ audit: auditProp, onBack: onBackProp,
     auditors,
     assignControlsToAuditor,
     reassignControlAuditor,
+    syncAuditStatusLocal,
     getAuditControlMetrics,
     fetchAuditControls,
   } = useApp();
@@ -49,6 +58,36 @@ export default function AuditDetailsPage({ audit: auditProp, onBack: onBackProp,
 
   const [isLoadingControls, setIsLoadingControls] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+
+  // Report & Admin Approval state
+  const [reportSummary, setReportSummary] = useState(null);
+  const [reports, setReports] = useState([]);
+  const [loadingReports, setLoadingReports] = useState(false);
+  const [isCompilingDraft, setIsCompilingDraft] = useState(false);
+  const [busyReportId, setBusyReportId] = useState(null);
+  const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
+  const [previewReport, setPreviewReport] = useState(null);
+
+  const loadReportData = useCallback(async (fwId) => {
+    if (!fwId) return;
+    setLoadingReports(true);
+    try {
+      const [summaryRes, listRes] = await Promise.all([
+        api.getReportSummary(fwId),
+        api.getAuditReports(fwId),
+      ]);
+      setReportSummary(summaryRes || null);
+      setReports(Array.isArray(listRes) ? listRes : []);
+      if (summaryRes?.framework_status) {
+        syncAuditStatusLocal(fwId, summaryRes.framework_status);
+      }
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || err.message || 'Failed to load report approval status.');
+    } finally {
+      setLoadingReports(false);
+    }
+  }, [syncAuditStatusLocal]);
 
   useEffect(() => {
     if (!audit) return;
@@ -57,7 +96,97 @@ export default function AuditDetailsPage({ audit: auditProp, onBack: onBackProp,
       setIsLoadingControls(true);
       fetchAuditControls(auditId).finally(() => setIsLoadingControls(false));
     }
+    loadReportData(auditId);
   }, [audit?.id]);
+
+  const handleCompileDraft = async () => {
+    if (!audit?.id || isCompilingDraft) return;
+    setErrorMsg('');
+    setSuccessMsg('');
+    setIsCompilingDraft(true);
+    try {
+      const res = await api.generateAuditReport(audit.id);
+      if (res?.framework_status) {
+        syncAuditStatusLocal(audit.id, res.framework_status);
+      }
+      setSuccessMsg(`Compiled ${res?.report?.name || 'draft report'} successfully.`);
+      await loadReportData(audit.id);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || err.message || 'Failed to compile draft report.');
+    } finally {
+      setIsCompilingDraft(false);
+    }
+  };
+
+  const handleDownloadReport = async () => {
+    if (!audit?.id || isDownloadingDocx) return;
+    setErrorMsg('');
+    setIsDownloadingDocx(true);
+    try {
+      await api.downloadAuditReport(audit.id);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || err.message || 'Failed to download DOCX report.');
+    } finally {
+      setIsDownloadingDocx(false);
+    }
+  };
+
+  const handleUpdateReportStatus = async (reportId, targetStatus) => {
+    if (!audit?.id || busyReportId) return;
+    if (
+      targetStatus === 'Draft' &&
+      !window.confirm('Revoke this approved report back to Draft? Client download access will be locked immediately.')
+    ) {
+      return;
+    }
+    setErrorMsg('');
+    setSuccessMsg('');
+    setBusyReportId(reportId);
+    try {
+      const res = await api.updateAuditReportStatus(audit.id, reportId, targetStatus);
+      if (res?.framework_status) {
+        syncAuditStatusLocal(audit.id, res.framework_status);
+      }
+      setSuccessMsg(
+        targetStatus === 'Approved'
+          ? 'Report approved and released to the client portal.'
+          : 'Report reverted to Draft. Client access is now locked.'
+      );
+      setPreviewReport((prev) =>
+        prev && prev.id === reportId
+          ? { ...prev, ...(res?.report || {}), status: targetStatus }
+          : prev
+      );
+      await loadReportData(audit.id);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || err.message || 'Failed to update report status.');
+    } finally {
+      setBusyReportId(null);
+    }
+  };
+
+  const handleDeleteReport = async (reportId, reportStatus) => {
+    if (!audit?.id || busyReportId) return;
+    const prompt = reportStatus === 'Approved'
+      ? 'Delete this APPROVED report? The client will lose access and audit status may revert to In Progress.'
+      : 'Delete this draft report?';
+    if (!window.confirm(prompt)) return;
+    setErrorMsg('');
+    setSuccessMsg('');
+    setBusyReportId(reportId);
+    try {
+      const res = await api.deleteAuditReport(audit.id, reportId);
+      if (res?.framework_status) {
+        syncAuditStatusLocal(audit.id, res.framework_status);
+      }
+      setSuccessMsg('Report deleted.');
+      await loadReportData(audit.id);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || err.message || 'Failed to delete report.');
+    } finally {
+      setBusyReportId(null);
+    }
+  };
 
   const controls = useMemo(() => {
     if (!audit) return [];
@@ -228,7 +357,13 @@ export default function AuditDetailsPage({ audit: auditProp, onBack: onBackProp,
     }
   };
 
-  const availableAuditors = auditors.map((a) => a.name);
+  const availableAuditors = useMemo(() => {
+    const fwAuditorIds = audit?.assigned_auditors || [];
+    if (fwAuditorIds.length > 0) {
+      return auditors.filter((a) => fwAuditorIds.includes(a.id)).map((a) => a.name);
+    }
+    return auditors.map((a) => a.name);
+  }, [audit?.assigned_auditors, auditors]);
 
   if (!audit) {
     return (
@@ -265,7 +400,7 @@ export default function AuditDetailsPage({ audit: auditProp, onBack: onBackProp,
               </span>
             </div>
             <span style={{ fontSize: '13.5px', color: 'var(--text-secondary)', fontWeight: '500' }}>
-              {audit.company} • Audit ID: <strong>{audit.id}</strong>
+              {audit.company} • Audit ID: <strong>{audit.displayId || audit.id}</strong>
             </span>
           </div>
         </div>
@@ -281,6 +416,13 @@ export default function AuditDetailsPage({ audit: auditProp, onBack: onBackProp,
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 16px', marginBottom: '16px', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626', borderRadius: '8px', fontSize: '13.5px' }}>
           <AlertCircle size={16} />
           <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {successMsg && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 16px', marginBottom: '16px', backgroundColor: '#ECFDF5', border: '1px solid #6EE7B7', color: '#065F46', borderRadius: '8px', fontSize: '13.5px' }}>
+          <CheckCircle2 size={16} />
+          <span>{successMsg}</span>
         </div>
       )}
 
@@ -338,7 +480,7 @@ export default function AuditDetailsPage({ audit: auditProp, onBack: onBackProp,
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', fontSize: '13.5px' }}>
           <div>
             <span style={{ color: 'var(--text-secondary)', fontSize: '12px', display: 'block', fontWeight: '600' }}>Audit ID</span>
-            <strong style={{ color: 'var(--text-primary)' }}>{audit.id}</strong>
+            <strong style={{ color: 'var(--text-primary)' }}>{audit.displayId || audit.id}</strong>
           </div>
           <div>
             <span style={{ color: 'var(--text-secondary)', fontSize: '12px', display: 'block', fontWeight: '600' }}>Audit Name</span>
@@ -381,6 +523,199 @@ export default function AuditDetailsPage({ audit: auditProp, onBack: onBackProp,
           </div>
         </div>
       </div>
+
+      {/* Final Report & Admin Approval Section */}
+      {(() => {
+        const evalTotal = reportSummary?.total_controls ?? metrics.total;
+        const evalDone = reportSummary?.evaluated_controls ?? 0;
+        const evalPct = evalTotal > 0 ? Math.round((evalDone / evalTotal) * 100) : 0;
+        const allEvaluated = Boolean(reportSummary?.all_controls_evaluated);
+        const hasApproved = Boolean(reportSummary?.has_approved_report);
+        const readyForApproval = Boolean(reportSummary?.ready_for_approval);
+        const approvalPill = hasApproved
+          ? { label: 'Approved & Released', cls: 'badge-completed' }
+          : readyForApproval
+            ? { label: 'Ready for Admin Approval', cls: 'badge-in_progress' }
+            : allEvaluated
+              ? { label: 'All Evaluated — Compile Draft', cls: 'badge-in_progress' }
+              : { label: `Evaluation In Progress (${evalDone}/${evalTotal})`, cls: 'badge-pending' };
+
+        return (
+          <div className="card" style={{ padding: '20px 24px', marginBottom: '24px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', borderBottom: '1px solid var(--border-color)', paddingBottom: '12px', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <ShieldCheck size={18} style={{ color: 'var(--primary)' }} />
+                <h3 style={{ fontSize: '15px', fontWeight: '700', color: 'var(--text-primary)', margin: 0 }}>
+                  Final Report &amp; Admin Approval
+                </h3>
+                <span className={`badge ${approvalPill.cls}`} style={{ fontSize: '11.5px' }}>
+                  {approvalPill.label}
+                </span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => loadReportData(audit.id)}
+                  disabled={loadingReports}
+                >
+                  <RefreshCw size={13} /> Refresh
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setPreviewReport(reports[0] || { status: 'Draft' })}
+                  disabled={reports.length === 0 && evalDone === 0}
+                >
+                  <Eye size={13} /> Preview Report
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={handleDownloadReport}
+                  disabled={isDownloadingDocx || (reports.length === 0 && evalDone === 0)}
+                >
+                  <Download size={13} /> {isDownloadingDocx ? 'Downloading...' : 'Download DOCX'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={handleCompileDraft}
+                  disabled={isCompilingDraft || evalTotal === 0}
+                >
+                  <FileText size={13} /> {isCompilingDraft ? 'Compiling...' : 'Compile Draft'}
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px', padding: '12px 16px', backgroundColor: '#F8FAFC', border: '1px solid var(--border-color)', borderRadius: '8px' }}>
+              <div style={{ flex: '1 1 260px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', marginBottom: '6px' }}>
+                  <span style={{ fontWeight: '600', color: 'var(--text-primary)' }}>
+                    Overall Control Evaluation Readiness
+                  </span>
+                  <span style={{ fontWeight: '700', color: allEvaluated ? '#15803D' : '#C2410C' }}>
+                    {evalDone} / {evalTotal} evaluated ({evalPct}%)
+                  </span>
+                </div>
+                <div style={{ width: '100%', height: '8px', backgroundColor: '#E2E8F0', borderRadius: '4px', overflow: 'hidden' }}>
+                  <div style={{ width: `${evalPct}%`, height: '100%', backgroundColor: allEvaluated ? '#10B981' : '#F59E0B', transition: 'width 0.3s ease' }} />
+                </div>
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', maxWidth: '380px' }}>
+                {allEvaluated
+                  ? 'All controls across all assigned auditors are evaluated. Approving a report unlocks client download and marks the audit Completed.'
+                  : 'Final approval is locked until every mapped control is evaluated (not saved as draft) across all assigned auditors.'}
+              </div>
+            </div>
+
+            {loadingReports && reports.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '20px', color: 'var(--text-secondary)', fontSize: '13px' }}>
+                Loading report versions...
+              </div>
+            ) : reports.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '20px', color: 'var(--text-secondary)', fontSize: '13px', backgroundColor: '#F8FAFC', borderRadius: '8px', border: '1px dashed var(--border-color)' }}>
+                No draft or approved reports compiled yet. An auditor or admin can compile a full-framework draft above.
+              </div>
+            ) : (
+              <div className="table-responsive" style={{ overflowX: 'auto', width: '100%' }}>
+                <table className="excel-table auto-layout-table" style={{ width: '100%', minWidth: '780px' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ width: '32%' }}>Report Version</th>
+                      <th style={{ width: '15%' }}>Generated</th>
+                      <th style={{ width: '10%' }}>Status</th>
+                      <th style={{ width: '19%' }}>Approval Sign-Off</th>
+                      <th style={{ width: '24%', textAlign: 'center' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reports.map((rep) => {
+                      const isApproved = String(rep.status || '').toLowerCase() === 'approved';
+                      const isBusy = busyReportId === rep.id;
+                      return (
+                        <tr key={rep.id}>
+                          <td style={{ fontWeight: '600', fontSize: '13px' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                              <FileText size={14} style={{ color: 'var(--primary)' }} />
+                              {rep.name}
+                            </span>
+                          </td>
+                          <td style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                            {rep.date}
+                            {rep.generated_by_name ? ` • by ${rep.generated_by_name}` : ''}
+                          </td>
+                          <td>
+                            <span className={`badge ${isApproved ? 'badge-completed' : 'badge-pending'}`}>
+                              {rep.status}
+                            </span>
+                          </td>
+                          <td style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                            {isApproved ? (
+                              rep.approved_by_name ? (
+                                <>
+                                  <strong>{rep.approved_by_name}</strong>
+                                  {rep.approved_at ? ` • ${new Date(rep.approved_at).toLocaleDateString()}` : ''}
+                                </>
+                              ) : (
+                                <span>Legacy approval (pre-admin sign-off)</span>
+                              )
+                            ) : (
+                              <span>Awaiting Admin Approval</span>
+                            )}
+                          </td>
+                          <td className="actions-td" style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                            <div className="table-actions-row" style={{ justifyContent: 'center' }}>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                title="Preview report matrix"
+                                onClick={() => setPreviewReport(rep)}
+                              >
+                                <Eye size={12} /> Preview
+                              </button>
+                              {!isApproved ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  disabled={!allEvaluated || isBusy}
+                                  title={allEvaluated ? 'Approve and release this report to the client' : `Requires all ${evalTotal} controls evaluated (${evalDone}/${evalTotal})`}
+                                  onClick={() => handleUpdateReportStatus(rep.id, 'Approved')}
+                                >
+                                  <ShieldCheck size={12} /> {isBusy ? 'Saving...' : 'Approve'}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  disabled={isBusy}
+                                  onClick={() => handleUpdateReportStatus(rep.id, 'Draft')}
+                                >
+                                  <RotateCcw size={12} /> Revoke
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                style={{ color: '#DC2626', borderColor: '#FCA5A5' }}
+                                disabled={isBusy}
+                                title="Delete report"
+                                onClick={() => handleDeleteReport(rep.id, rep.status)}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Mapped Controls Section */}
       <div className="card" style={{ padding: '20px 24px' }}>
@@ -759,6 +1094,20 @@ export default function AuditDetailsPage({ audit: auditProp, onBack: onBackProp,
           </form>
         )}
       </Modal>
+
+      <ReportPreviewModal
+        isOpen={Boolean(previewReport)}
+        onClose={() => setPreviewReport(null)}
+        frameworkId={audit.id}
+        companyName={audit.company}
+        auditName={audit.auditName}
+        report={previewReport?.id ? previewReport : null}
+        canApprove={Boolean(reportSummary?.all_controls_evaluated)}
+        approveDisabledReason={`Requires all ${reportSummary?.total_controls ?? metrics.total} controls evaluated (${reportSummary?.evaluated_controls ?? 0}/${reportSummary?.total_controls ?? metrics.total})`}
+        approving={Boolean(previewReport?.id && busyReportId === previewReport.id)}
+        onApprove={(_fwId, repId) => handleUpdateReportStatus(repId, 'Approved')}
+        onDownload={() => handleDownloadReport()}
+      />
     </div>
   );
 }

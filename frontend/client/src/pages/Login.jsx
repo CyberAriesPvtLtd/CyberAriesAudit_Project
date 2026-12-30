@@ -47,7 +47,7 @@ export default function Login() {
 
         <div className="auth-card-header">
           <h2 className="auth-card-title">Client Portal</h2>
-          <p className="auth-card-subtitle">Access your compliance workspace to upload evidence and track certification.</p>
+          <p className="auth-card-subtitle">Access your compliance workspace to upload evidence and track audit review progress.</p>
         </div>
 
         {sessionExpiredMsg && (

@@ -456,7 +456,7 @@ export default function ControlDetails() {
   };
 
   const handleRejectEvidence = async (evidenceId) => {
-    const feedback = clientFeedbackDraft[evidenceId] || 'Deliverable is insufficient for verification. Please re-upload certified documentation.';
+    const feedback = clientFeedbackDraft[evidenceId] || 'Deliverable is insufficient for verification. Please re-upload signed documentation for review.';
     setSavingFeedbackId(evidenceId);
     try {
       if (updateEvidenceStatus) {
@@ -476,7 +476,7 @@ export default function ControlDetails() {
   };
 
   const handleSaveClientFeedback = async (evidenceId) => {
-    const feedbackText = clientFeedbackDraft[evidenceId] !== undefined ? clientFeedbackDraft[evidenceId] : 'Deliverable is insufficient for verification. Please re-upload certified documentation.';
+    const feedbackText = clientFeedbackDraft[evidenceId] !== undefined ? clientFeedbackDraft[evidenceId] : 'Deliverable is insufficient for verification. Please re-upload signed documentation for review.';
     setSavingFeedbackId(evidenceId);
     try {
       if (updateClientFeedback) {
@@ -587,7 +587,7 @@ export default function ControlDetails() {
       similarIssue: 'No',
       rootCause: `Client has failed to submit required primary evidence deliverables: ${missingDocs}.`,
       impactAnalysis: `Inability to verify operational enforcement without authorized deliverables creates significant audit exposure and regulatory breach under SEBI CSCRF.`,
-      recommendations: `Client must provide certified primary documentation (${missingDocs}) signed by authorized CISO / Management personnel immediately.`,
+      recommendations: `Client must provide reviewed and signed primary documentation (${missingDocs}) authorized by CISO / Management personnel immediately.`,
       remediationDays: '15',
       auditorNotes: prev.auditorNotes || `Control marked Non-Compliant due to absence of mandatory primary deliverables: ${missingDocs}. Remediation timeline set to 15 days.`
     }));

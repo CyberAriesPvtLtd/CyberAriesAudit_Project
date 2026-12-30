@@ -71,6 +71,55 @@ export default function ReportPreviewModal({
           if (ciaLower.includes('integrity') || /(?:^|[^a-z])i(?:[^a-z]|$)/.test(ciaLower)) ciaLetters.push('I');
           if (ciaLower.includes('availability') || /(?:^|[^a-z])a(?:[^a-z]|$)/.test(ciaLower)) ciaLetters.push('A');
           const ciaShort = ciaLetters.length > 0 ? ciaLetters.join(', ') : (rawCia || '-');
+          const isIssueStatus = status === 'Non-Compliant' || status === 'Partially Compliant';
+          const fallbackRootCause = isCompliant
+            ? (c.control?.default_root_cause || 'Control implemented and formally documented and approved.')
+            : status === 'Not Applicable'
+              ? 'Requirement currently not applicable under current operational scope.'
+              : status === 'Partially Compliant'
+                ? 'Partial documentation or implementation gaps identified during testing.'
+                : status === 'Non-Compliant'
+                  ? 'Control requirements and mandatory primary evidence not implemented.'
+                  : '-';
+          const fallbackImpact = isCompliant
+            ? (c.control?.default_impact || 'No material impact observed.')
+            : status === 'Not Applicable'
+              ? 'No material impact identified under current operational scope.'
+              : status === 'Partially Compliant'
+                ? 'Elevated operational risk pending complete control enforcement.'
+                : status === 'Non-Compliant'
+                  ? 'Direct non-compliance deficiency under SEBI CSCRF guidelines.'
+                  : '-';
+          const fallbackRecommendation = isCompliant
+            ? (c.control?.default_recommendation || 'Review policy annually.')
+            : status === 'Not Applicable'
+              ? 'Reassess applicability periodically.'
+              : status === 'Partially Compliant'
+                ? 'Complete pending implementation and submit updated documentation.'
+                : status === 'Non-Compliant'
+                  ? 'Deploy required controls and submit verified compliance artifacts.'
+                  : '-';
+          const fallbackDays = isCompliant
+            ? (c.control?.default_remediation_days != null ? `${c.control.default_remediation_days} Days` : '10 Days')
+            : status === 'Not Applicable'
+              ? 'N/A'
+              : status === 'Partially Compliant'
+                ? '30 Days'
+                : status === 'Non-Compliant'
+                  ? '45 Days'
+                  : '-';
+          const fallbackMgmt = isCompliant
+            ? (c.control?.default_management_response || "Management concurs with the auditor's assessment and confirms annual governance review process.")
+            : status === 'Not Applicable'
+              ? 'Management confirms non-applicability under current operational scope.'
+              : status === 'Partially Compliant'
+                ? 'Management acknowledges the observation and commits to remediation within 30 days.'
+                : status === 'Non-Compliant'
+                  ? 'Management agrees to implement required controls within defined remediation timeline.'
+                  : '-';
+          const resolvedRecommendation = isIssueStatus
+            ? (c.recommendation || c.auditor_notes || c.ai_notes || fallbackRecommendation)
+            : (c.auditor_notes || c.recommendation || c.ai_notes || fallbackRecommendation);
           return {
             s_no: String(idx + 1),
             clause: (rules && rules.length > 0) ? rules.join(', ') : (c.control?.control_id || c.control_id || '-'),
@@ -82,11 +131,11 @@ export default function ReportPreviewModal({
             risk_bg: 'FFFFFF',
             cia: ciaShort,
             test_cases: c.control?.test_procedure || c.test_procedure || '-',
-            root_cause: c.root_cause_analysis || (isCompliant ? (c.control?.default_root_cause || '-') : '-'),
-            impact: c.impact_analysis || (isCompliant ? (c.control?.default_impact || '-') : '-'),
-            recommendation: c.auditor_notes || c.recommendation || c.ai_notes || (isCompliant ? (c.control?.default_recommendation || '-') : '-'),
-            days: c.remediation_days ? `${c.remediation_days} Days` : (isCompliant && c.control?.default_remediation_days != null ? `${c.control.default_remediation_days} Days` : '-'),
-            management_response: c.management_response || (isCompliant ? (c.control?.default_management_response || '-') : '-'),
+            root_cause: c.root_cause_analysis || fallbackRootCause,
+            impact: c.impact_analysis || fallbackImpact,
+            recommendation: resolvedRecommendation,
+            days: c.remediation_days ? `${c.remediation_days} Days` : fallbackDays,
+            management_response: c.management_response || fallbackMgmt,
             similar_issue: c.similar_issue === true ? 'Yes' : (c.similar_issue === false ? 'No' : '-'),
             evidence: c.control?.report_evidence_required || (((c.control?.primary_evidence || c.primary_evidence || []).length > 0) ? (c.control?.primary_evidence || c.primary_evidence).join(', ') : '-')
           };
@@ -168,7 +217,7 @@ export default function ReportPreviewModal({
                 <span>•</span>
                 <span>Audited Period: <strong>{summary.target_fy || 'FY 2025-26'}</strong></span>
                 <span>•</span>
-                <span>Status: <span className={`rpm-status-badge ${isApproved ? 'Compliant' : 'Partially-Compliant'}`}>{isApproved ? 'Approved' : 'Draft'}</span></span>
+                <span>Status: <span className={`rpm-status-badge ${isApproved ? 'Compliant' : 'Partially-Compliant'}`}>{isApproved ? 'Approved' : 'Draft — Awaiting Admin Approval'}</span></span>
               </div>
             </div>
           </div>
@@ -292,7 +341,7 @@ export default function ReportPreviewModal({
                 {filteredRows.map((r, i) => {
                   const statusClass = (r.status || 'Compliant').replace(/\s+/g, '-');
                   const systems = (r.system && r.system !== '-') ? r.system.split(';').map(s => s.trim()).filter(Boolean) : [];
-                  const testCaseLines = (r.test_cases && r.test_cases !== '-') ? r.test_cases.split('\n').map(l => l.trim()).filter(Boolean) : [];
+                  const testCaseLines = (r.test_cases && r.test_cases !== '-') ? r.test_cases.split(/[\n;]+/).map(l => l.trim()).filter(Boolean) : [];
 
                   return (
                     <tr key={r.s_no || i}>

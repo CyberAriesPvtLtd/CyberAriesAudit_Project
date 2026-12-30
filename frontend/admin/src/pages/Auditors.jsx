@@ -87,7 +87,7 @@ export default function Auditors() {
   };
 
   const columns = [
-    { header: 'ID', accessor: 'id', sortable: true },
+    { header: 'ID', accessor: 'displayId', sortable: true },
     { header: 'Full Name', accessor: 'name', sortable: true },
     { header: 'Official Email', accessor: 'email', sortable: true },
     { header: 'Username', accessor: 'username', sortable: true },
@@ -219,8 +219,8 @@ export default function Auditors() {
       <ExcelTable
         columns={columns}
         data={auditors}
-        searchPlaceholder="Search by name, email, username..."
-        searchKeys={['name', 'email', 'username']}
+        searchPlaceholder="Search by ID, name, email, username..."
+        searchKeys={['displayId', 'name', 'email', 'username']}
         actions={tableActions}
         tableName="Auditors_Registry"
       />

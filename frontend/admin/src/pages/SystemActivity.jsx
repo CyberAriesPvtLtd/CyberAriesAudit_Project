@@ -96,7 +96,7 @@ export default function SystemActivity() {
               No activity found matching this filter.
             </div>
           ) : (
-            filteredActivities.map((act) => {
+            filteredActivities.map((act, idx) => {
               const colors = getLogColor(act.type);
               return (
                 <div key={act.id} className={`timeline-item ${act.type.toLowerCase()}`} style={{ paddingBottom: '32px' }}>
@@ -144,7 +144,7 @@ export default function SystemActivity() {
                       <span>•</span>
                       <span className="timeline-user" style={{ color: 'var(--text-primary)' }}>Actor: {act.user}</span>
                       <span>•</span>
-                      <span className="text-muted" style={{ fontFamily: 'monospace' }}>{act.id}</span>
+                      <span className="text-muted" style={{ fontFamily: 'monospace' }}>LOG-{String(filteredActivities.length - idx).padStart(3, '0')}</span>
                     </div>
                   </div>
                 </div>

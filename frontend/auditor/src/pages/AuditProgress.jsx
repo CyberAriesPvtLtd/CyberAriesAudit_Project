@@ -11,9 +11,18 @@ const AuditProgress = () => {
   const pending = activeAuditData.stats.pending;
   const aiReview = activeAuditData.stats.aiReview;
   const manual = Math.max(0, total - completed - pending - aiReview);
+  const allCtrls = activeAuditData.controls || [];
+  const compliantCount = allCtrls.filter(c => c.compliance_status === 'Compliant').length;
+  const partialCount = allCtrls.filter(c => c.compliance_status === 'Partially Compliant').length;
+  const nonCompliantCount = allCtrls.filter(c => c.compliance_status === 'Non-Compliant').length;
+  const naCount = allCtrls.filter(c => c.compliance_status === 'Not Applicable').length;
+  const applicableCount = total - naCount;
+  const complianceScore = applicableCount > 0
+    ? Math.round((compliantCount / applicableCount) * 100)
+    : (compliantCount === total && total > 0 ? 100 : 0);
 
   const overallData = [
-    { name: 'Completed', value: score, color: '#137333' },
+    { name: 'Evaluated', value: score, color: '#137333' },
     { name: 'Pending', value: Math.max(0, 100 - score), color: 'var(--border-color)' },
   ];
 
@@ -84,8 +93,16 @@ const AuditProgress = () => {
                 <span style={{ fontWeight: 600 }}>{total}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', borderBottom: '1px solid var(--border-color)' }}>
-                <span style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>Completed</span>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>Evaluated</span>
                 <span style={{ fontWeight: 600, color: '#137333' }}>{completed}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', borderBottom: '1px solid var(--border-color)' }}>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>Compliance Score</span>
+                <span style={{ fontWeight: 600, color: 'var(--primary)' }}>{complianceScore}% ({compliantCount}/{applicableCount})</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', borderBottom: '1px solid var(--border-color)' }}>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>Issues (Partial / Non-Compliant)</span>
+                <span style={{ fontWeight: 600, color: nonCompliantCount > 0 ? '#C5221F' : '#B06000' }}>{partialCount} / {nonCompliantCount}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', borderBottom: '1px solid var(--border-color)' }}>
                 <span style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>Under AI Analysis</span>

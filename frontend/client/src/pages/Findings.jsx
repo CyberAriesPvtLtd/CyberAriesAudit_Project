@@ -67,7 +67,7 @@ export default function Findings() {
         {/* Left Side: Live Findings List */}
         <div className="dashboard-section-card" style={{ padding: '16px', marginBottom: 0 }}>
           <h3 className="section-title" style={{ fontSize: '14px', marginBottom: '12px', paddingLeft: '4px' }}>
-            Reported Items ({findings.length})
+            Reported Controls ({findings.length})
           </h3>
 
           {findings.length === 0 ? (
@@ -100,7 +100,7 @@ export default function Findings() {
                       {finding.type}
                     </span>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '6px', fontSize: '11px', color: isActive ? 'var(--primary)' : 'var(--text-secondary)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '6px', fontSize: '11px', color: isActive ? 'var(--primary)' : 'var(--text-secondary)' }}>
                       {finding.status === 'Resolved' ? (
                         <>
                           <CheckCircle size={11} style={{ color: '#10B981' }} />
@@ -111,6 +111,11 @@ export default function Findings() {
                           <Clock size={11} />
                           <span>{finding.status}</span>
                         </>
+                      )}
+                      {finding.rejectedFiles?.length > 0 && (
+                        <span style={{ color: '#B91C1C', fontWeight: '600' }}>
+                          • {finding.rejectedFiles.length} rejected file{finding.rejectedFiles.length === 1 ? '' : 's'}
+                        </span>
                       )}
                     </div>
                   </button>
@@ -141,21 +146,43 @@ export default function Findings() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {activeFinding.fileName && (
-                <div style={{ padding: '12px 14px', backgroundColor: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#991B1B' }}>
-                  <FileWarning size={16} />
-                  <span>Rejected Deliverable: <strong>{activeFinding.fileName}</strong></span>
+              {activeFinding.rejectedFiles?.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {activeFinding.rejectedFiles.map((rf) => (
+                    <div
+                      key={rf.id}
+                      style={{
+                        padding: '12px 14px',
+                        backgroundColor: '#FEF2F2',
+                        border: '1px solid #FECACA',
+                        borderRadius: '8px',
+                        fontSize: '13px',
+                        color: '#991B1B',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                        <FileWarning size={16} />
+                        <span>Rejected Deliverable: <strong>{rf.name}</strong></span>
+                      </div>
+                      <div style={{ paddingLeft: '24px', color: '#7F1D1D', fontSize: '12.5px', lineHeight: '1.5' }}>
+                        {rf.feedback}
+                        {rf.date ? <span style={{ color: '#B91C1C', marginLeft: '8px' }}>({rf.date})</span> : null}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
 
-              <div style={{ backgroundColor: 'var(--bg-main)', padding: '16px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '6px' }}>
-                  Auditor Feedback / Observation
+              {activeFinding.description && (
+                <div style={{ backgroundColor: 'var(--bg-main)', padding: '16px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+                  <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '6px' }}>
+                    Auditor Feedback / Observation
+                  </div>
+                  <p style={{ fontSize: '13.5px', color: 'var(--text-primary)', lineHeight: '1.6', margin: 0 }}>
+                    {activeFinding.description}
+                  </p>
                 </div>
-                <p style={{ fontSize: '13.5px', color: 'var(--text-primary)', lineHeight: '1.6', margin: 0 }}>
-                  {activeFinding.description}
-                </p>
-              </div>
+              )}
 
               {activeFinding.recommendation && (
                 <div style={{ backgroundColor: '#F8FAFC', padding: '16px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>

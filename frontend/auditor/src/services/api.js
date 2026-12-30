@@ -1,14 +1,18 @@
 import axios from 'axios';
+import { attachWriteGuard } from './writeGuard';
 
 // Base URL — reads from Vite env variable, falls back to localhost for dev
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 const axiosClient = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
+
+attachWriteGuard(axiosClient);
 
 axiosClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('cyberaries_token');
@@ -211,24 +215,24 @@ export const getAuditReports = async (frameworkId) => {
   }
 };
 
-export const updateAuditReportStatus = async (frameworkId, reportId, status) => {
+export const getReportSummary = async (frameworkId) => {
   try {
-    const { data } = await axiosClient.put(`/api/reports/${frameworkId}/${reportId}/status`, { status });
+    const { data } = await axiosClient.get(`/api/reports/summary/${frameworkId}`);
     return data;
   } catch (err) {
-    console.warn('[CyberAries] Could not sync report status to backend:', err.message);
+    console.warn('[CyberAries] Could not fetch report summary:', err.message);
     return null;
   }
 };
 
+export const updateAuditReportStatus = async (frameworkId, reportId, status) => {
+  const { data } = await axiosClient.put(`/api/reports/${frameworkId}/${reportId}/status`, { status });
+  return data;
+};
+
 export const deleteAuditReport = async (frameworkId, reportId) => {
-  try {
-    const { data } = await axiosClient.delete(`/api/reports/${frameworkId}/${reportId}`);
-    return data;
-  } catch (err) {
-    console.warn('[CyberAries] Could not delete report on backend:', err.message);
-    return null;
-  }
+  const { data } = await axiosClient.delete(`/api/reports/${frameworkId}/${reportId}`);
+  return data;
 };
 
 export const getReportPreview = async (frameworkId) => {
@@ -296,6 +300,7 @@ const api = {
   getReportPreview,
   downloadAuditReport,
   getAuditReports,
+  getReportSummary,
   updateAuditReportStatus,
   deleteAuditReport,
   getEvidenceByCompany,
