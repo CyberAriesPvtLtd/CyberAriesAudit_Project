@@ -1,267 +1,194 @@
-import axios from 'axios';
-import { attachWriteGuard } from './writeGuard';
+// CyberAries Audit — Admin Console API Service (Frontend Demo Mode)
+// Runs completely locally using demoStore.js with zero backend dependency.
+// Note: Frontend demo authentication is for demonstration purposes only.
 
-// Base URL — reads from Vite env variable, falls back to localhost for dev
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+import { runTrackedWrite } from './writeGuard';
+import {
+  DEMO_ACCOUNTS,
+  demoTestConnection,
+  demoLogin,
+  demoChangePassword,
+  demoGetCompanies,
+  demoGetCompanyById,
+  demoCreateCompany,
+  demoUpdateCompany,
+  demoDeleteCompany,
+  demoGetUsers,
+  demoGetUserById,
+  demoCreateUser,
+  demoUpdateUser,
+  demoReassignUserCompany,
+  demoDeleteUser,
+  demoGetControls,
+  demoCreateControl,
+  demoUploadControlsExcel,
+  demoGetAuditFrameworks,
+  demoGetAuditFrameworkById,
+  demoCreateAuditFramework,
+  demoUpdateAuditFramework,
+  demoDeleteAuditFramework,
+  demoGetAuditControlsByFramework,
+  demoUpdateAuditControl,
+  demoGetAuditReports,
+  demoGetReportSummary,
+  demoGenerateAuditReport,
+  demoUpdateAuditReportStatus,
+  demoDeleteAuditReport,
+  demoGetReportPreview,
+  demoDownloadAuditReport,
+  resetDemoDb,
+} from '../data/demoStore';
 
-const axiosClient = axios.create({
-  baseURL: API_BASE_URL,
-  timeout: 45000,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
-
-attachWriteGuard(axiosClient);
-
-axiosClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('cyberaries_token');
-  if (token) {
-    if (config.headers.set) {
-      config.headers.set('Authorization', `Bearer ${token}`);
-    } else {
-      config.headers['Authorization'] = `Bearer ${token}`;
-    }
-  }
-  return config;
-}, (error) => {
-  return Promise.reject(error);
-});
-
-// Response interceptor to catch 401 Unauthorized (session expired)
-axiosClient.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response && error.response.status === 401) {
-      const isLoginRequest = error.config && error.config.url && error.config.url.includes('/auth/login');
-      if (!isLoginRequest) {
-        localStorage.removeItem('cyberaries_token');
-        localStorage.removeItem('cyberaries_user');
-        localStorage.removeItem('admin_user');
-        sessionStorage.setItem('admin_session_expired_message', 'Your admin session has expired. Please log in again to continue.');
-        window.dispatchEvent(new Event('admin_session_expired'));
-        if (!window.location.hash.includes('/login')) {
-          window.location.hash = '#/login?expired=1';
-        }
-      }
-    }
-    return Promise.reject(error);
-  }
-);
-
+export { DEMO_ACCOUNTS, resetDemoDb };
 
 // ─── Health Check ───────────────────────────────────────────────
 
 export const testDbConnection = async () => {
-  const { data } = await axiosClient.get('/test-db');
-  return data;
+  return demoTestConnection();
 };
 
 // ─── Authentication Endpoints ─────────────────────────────────────
 
 export const login = async (username, password) => {
-  const { data } = await axiosClient.post('/auth/login', {
-    username,
-    password,
-  });
-  return data;
+  return demoLogin(username, password, 'admin');
 };
 
 export const changePassword = async (userId, current_password, new_password) => {
-  const { data } = await axiosClient.put(`/auth/change-password/${userId}`, {
-    current_password,
-    new_password,
-  });
-  return data;
+  return runTrackedWrite('Updating password…', () =>
+    demoChangePassword(userId, current_password, new_password)
+  );
 };
 
 // ─── Company Endpoints ──────────────────────────────────────────
 
 export const getCompanies = async () => {
-  const { data } = await axiosClient.get('/company/');
-  return data;
+  return demoGetCompanies();
 };
 
 export const getCompanyById = async (id) => {
-  const { data } = await axiosClient.get(`/company/${id}`);
-  return data;
+  return demoGetCompanyById(id);
 };
 
-export const createCompany = async ({ company_name, registration_no }) => {
-  const { data } = await axiosClient.post('/company/', {
-    company_name,
-    registration_no,
-  });
-  return data;
+export const createCompany = async (payload) => {
+  return runTrackedWrite('Adding company…', () => demoCreateCompany(payload));
 };
 
-export const updateCompany = async (id, { company_name, registration_no }) => {
-  const { data } = await axiosClient.put(`/company/${id}`, {
-    company_name,
-    registration_no,
-  });
-  return data;
+export const updateCompany = async (id, payload) => {
+  return runTrackedWrite('Updating company…', () => demoUpdateCompany(id, payload));
 };
 
 export const deleteCompany = async (id) => {
-  const { data } = await axiosClient.delete(`/company/${id}`);
-  return data;
+  return runTrackedWrite('Deleting company…', () => demoDeleteCompany(id));
 };
 
 // ─── User Endpoints (Clients & Auditors) ────────────────────────
 
 export const getUsers = async () => {
-  const { data } = await axiosClient.get('/user/');
-  return data;
+  return demoGetUsers();
 };
 
 export const getUserById = async (id) => {
-  const { data } = await axiosClient.get(`/user/${id}`);
-  return data;
+  return demoGetUserById(id);
 };
 
-export const createUser = async ({ name, email, username, password, role, company_id }) => {
-  const { data } = await axiosClient.post('/user/', {
-    name,
-    email,
-    username,
-    password,
-    role,
-    company_id: company_id || null,
-  });
-  return data;
+export const createUser = async (payload) => {
+  return runTrackedWrite('Creating user account…', () => demoCreateUser(payload));
 };
 
 export const updateUser = async (id, updates) => {
-  const { data } = await axiosClient.put(`/user/${id}`, updates);
-  return data;
+  return runTrackedWrite('Updating user account…', () => demoUpdateUser(id, updates));
 };
 
 export const reassignUserCompany = async (userId, companyId) => {
-  const { data } = await axiosClient.put(`/user/${userId}/reassign-company`, {
-    company_id: companyId,
-  });
-  return data;
+  return runTrackedWrite('Reassigning company…', () => demoReassignUserCompany(userId, companyId));
 };
 
 export const deleteUser = async (id) => {
-  const { data } = await axiosClient.delete(`/user/${id}`);
-  return data;
+  return runTrackedWrite('Deleting user account…', () => demoDeleteUser(id));
 };
 
 // ─── Controls Endpoints ───────────────────────────────────────────
 
 export const getControls = async () => {
-  const { data } = await axiosClient.get('/controls/');
-  return data;
+  return demoGetControls();
 };
 
 export const createControl = async (controlData) => {
-  const { data } = await axiosClient.post('/controls/', controlData);
-  return data;
+  return runTrackedWrite('Adding control…', () => demoCreateControl(controlData));
 };
 
 export const uploadControlsExcel = async (file) => {
-  const formData = new FormData();
-  formData.append('file', file);
-  const { data } = await axiosClient.post('/controls/upload-excel', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-    timeout: 90000,
-  });
-  return data;
+  return runTrackedWrite('Validating framework Excel…', () => demoUploadControlsExcel(file));
 };
 
 // ─── Audit Framework Endpoints ────────────────────────────────────
 
 export const getAuditFrameworks = async () => {
-  const { data } = await axiosClient.get('/audit-framework/');
-  return data;
+  return demoGetAuditFrameworks();
 };
 
 export const getAuditFrameworkById = async (id) => {
-  const { data } = await axiosClient.get(`/audit-framework/${id}`);
-  return data;
+  return demoGetAuditFrameworkById(id);
 };
 
 export const createAuditFramework = async (frameworkData) => {
-  const { data } = await axiosClient.post('/audit-framework/', frameworkData);
-  return data;
+  return runTrackedWrite('Creating audit…', () => demoCreateAuditFramework(frameworkData));
 };
 
 export const updateAuditFramework = async (id, updates) => {
-  const { data } = await axiosClient.put(`/audit-framework/${id}`, updates);
-  return data;
+  return runTrackedWrite('Updating audit…', () => demoUpdateAuditFramework(id, updates));
 };
 
 export const deleteAuditFramework = async (id) => {
-  const { data } = await axiosClient.delete(`/audit-framework/${id}`);
-  return data;
+  return runTrackedWrite('Deleting audit…', () => demoDeleteAuditFramework(id));
 };
 
 // ─── Audit Control Endpoints ──────────────────────────────────────
 
 export const getAuditControlsByFramework = async (frameworkId) => {
-  const { data } = await axiosClient.get(`/audit-control/framework/${frameworkId}`);
-  return data;
+  return demoGetAuditControlsByFramework(frameworkId);
 };
 
 export const updateAuditControl = async (id, updates) => {
-  const { data } = await axiosClient.put(`/audit-control/${id}`, updates);
-  return data;
+  return runTrackedWrite('Updating audit control…', () => demoUpdateAuditControl(id, updates));
 };
 
 // ─── Report Endpoints ─────────────────────────────────────────────
 
 export const getAuditReports = async (frameworkId) => {
-  const { data } = await axiosClient.get(`/api/reports/list/${frameworkId}`);
-  return data;
+  return demoGetAuditReports(frameworkId);
 };
 
 export const getReportSummary = async (frameworkId) => {
-  const { data } = await axiosClient.get(`/api/reports/summary/${frameworkId}`);
-  return data;
+  return demoGetReportSummary(frameworkId);
 };
 
 export const generateAuditReport = async (frameworkId) => {
-  const { data } = await axiosClient.post(`/api/reports/generate/${frameworkId}`);
-  return data;
+  return runTrackedWrite('Compiling draft report…', () =>
+    demoGenerateAuditReport(frameworkId, 'Arjun Sharma')
+  );
 };
 
 export const updateAuditReportStatus = async (frameworkId, reportId, status) => {
-  const { data } = await axiosClient.put(`/api/reports/${frameworkId}/${reportId}/status`, { status });
-  return data;
+  return runTrackedWrite('Updating report release status…', () =>
+    demoUpdateAuditReportStatus(frameworkId, reportId, status)
+  );
 };
 
 export const deleteAuditReport = async (frameworkId, reportId) => {
-  const { data } = await axiosClient.delete(`/api/reports/${frameworkId}/${reportId}`);
-  return data;
+  return runTrackedWrite('Deleting report…', () =>
+    demoDeleteAuditReport(frameworkId, reportId)
+  );
 };
 
 export const getReportPreview = async (frameworkId) => {
-  const { data } = await axiosClient.get(`/api/reports/preview/${frameworkId}`);
-  return data;
+  return demoGetReportPreview(frameworkId);
 };
 
 export const downloadAuditReport = async (frameworkId) => {
-  const response = await axiosClient.get(`/api/reports/download/${frameworkId}`, {
-    responseType: 'blob',
-  });
-  const disposition = response.headers['content-disposition'] || '';
-  const match = disposition.match(/filename="?([^";]+)"?/i);
-  const fileName = match ? match[1] : `CSCRF_Audit_Report_${frameworkId}.docx`;
-
-  const url = window.URL.createObjectURL(new Blob([response.data]));
-  const link = document.createElement('a');
-  link.href = url;
-  link.setAttribute('download', fileName);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.URL.revokeObjectURL(url);
-  return fileName;
+  return demoDownloadAuditReport(frameworkId);
 };
 
-// Default export for convenience
 const api = {
   testDbConnection,
   getCompanies,

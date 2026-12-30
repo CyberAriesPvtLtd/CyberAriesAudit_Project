@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated, isLoading, user } = useAuth();
   const role = (user?.role || '').toLowerCase();
-  const isAuthorizedRole = role === 'auditor' || role === 'admin';
+  const isAuthorizedRole = role === 'auditor';
 
   if (isLoading) {
     return (

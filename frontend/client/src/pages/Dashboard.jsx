@@ -175,23 +175,22 @@ export default function Dashboard() {
         <span style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-secondary)' }}>
           Current Audit
         </span>
-        <div style={{ position: 'relative', width: '320px' }}>
-          <span style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', fontSize: '14px' }}>
-            {currentAudit.includes('SOC 2') ? '🔑' : currentAudit.includes('SEBI') ? '🛡️' : currentAudit.includes('ISO 27001') ? '📁' : '⚡'}
+        <div className="audit-switcher-select-wrap">
+          <span className="audit-switcher-select-icon">
+            <ShieldCheck size={15} />
           </span>
           <select
             className="table-filter-select"
             style={{ 
-              padding: '10px 24px 10px 34px', 
+              padding: '9px 24px 9px 34px', 
               fontSize: '13px', 
               fontWeight: '600', 
               width: '100%', 
               cursor: 'pointer', 
-              borderRadius: 'var(--radius-md)', 
+              borderRadius: '6px', 
               border: '1px solid var(--border-color)',
               backgroundColor: '#FFFFFF',
-              color: 'var(--text-primary)',
-              boxShadow: 'var(--shadow-sm)'
+              color: 'var(--text-primary)'
             }}
             value={currentAudit}
             onChange={(e) => switchAudit(e.target.value)}
@@ -203,11 +202,11 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Welcome Banner */}
-      <div className="welcome-banner" style={{ background: 'linear-gradient(135deg, #1E293B 0%, #0F172A 100%)', padding: '28px 32px', borderRadius: 'var(--radius-lg)', color: '#FFFFFF', marginBottom: '28px' }}>
-        <h2 className="welcome-title" style={{ fontSize: '20px', fontWeight: '700', marginBottom: '8px' }}>{currentUser?.companyName || 'Client'} Compliance Portal</h2>
-        <p className="welcome-subtitle" style={{ fontSize: '13.5px', color: 'var(--text-muted)', lineHeight: '1.5' }}>
-          Your company is currently <span id="welcome-score-text" style={{ fontWeight: '700', color: '#FFFFFF', backgroundColor: 'var(--primary)', padding: '2px 8px', borderRadius: '4px' }}>{score}% compliant</span> with {currentAudit} ({stats.completed} of {stats.total} controls evaluated{stats.nonCompliant > 0 ? `, ${stats.nonCompliant} non-compliant` : ''}{stats.partial > 0 ? `, ${stats.partial} partially compliant` : ''}). There are {actionCount} pending action{actionCount === 1 ? '' : 's'} needing attention.
+      {/* Summary Banner */}
+      <div className="welcome-banner" style={{ backgroundColor: '#1E293B', padding: '24px 28px', borderRadius: '8px', color: '#FFFFFF', marginBottom: '24px', border: '1px solid #0F172A' }}>
+        <h2 className="welcome-title" style={{ fontSize: '18px', fontWeight: '700', marginBottom: '6px' }}>{currentUser?.companyName || 'Client'} Compliance Workspace</h2>
+        <p className="welcome-subtitle" style={{ fontSize: '13.5px', color: '#CBD5E1', lineHeight: '1.5', margin: 0 }}>
+          Your organization is currently <span id="welcome-score-text" style={{ fontWeight: '700', color: '#FFFFFF', backgroundColor: 'var(--primary)', padding: '2px 7px', borderRadius: '4px' }}>{score}% compliant</span> with {currentAudit} ({stats.completed} of {stats.total} controls evaluated{stats.nonCompliant > 0 ? `, ${stats.nonCompliant} non-compliant` : ''}{stats.partial > 0 ? `, ${stats.partial} partially compliant` : ''}). There are {actionCount} pending action{actionCount === 1 ? '' : 's'} needing attention.
         </p>
       </div>
 
@@ -456,7 +455,7 @@ export default function Dashboard() {
                               backgroundColor: pillBg,
                               border: `1px solid ${pillBorder}`,
                               padding: '2px 7px',
-                              borderRadius: '999px',
+                              borderRadius: '4px',
                               whiteSpace: 'nowrap',
                             }}
                           >

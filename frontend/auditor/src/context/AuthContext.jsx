@@ -59,16 +59,15 @@ export const AuthProvider = ({ children }) => {
         const frameworksList = await api.getAuditFrameworks();
         const controlsList = await api.getAuditControls();
 
-        const isAuditorOrAdmin = user.role === 'admin';
         const myFrameworkIds = new Set();
         frameworksList.forEach(fw => {
           const isFwAssigned = (fw.assigned_auditors || []).includes(user.id);
-          if (isFwAssigned || isAuditorOrAdmin) {
+          if (isFwAssigned) {
             myFrameworkIds.add(fw.id);
           }
         });
         controlsList.forEach(ctrl => {
-          if (ctrl.assigned_to === user.id || isAuditorOrAdmin) {
+          if (ctrl.assigned_to === user.id) {
             myFrameworkIds.add(ctrl.framework_id);
           }
         });
@@ -112,7 +111,6 @@ export const AuthProvider = ({ children }) => {
           const isFwAssigned = (fw.assigned_auditors || []).includes(user.id);
           const assignedControls = fwControls.filter(c =>
             c.assigned_to === user.id ||
-            isAuditorOrAdmin ||
             (!c.assigned_to && isFwAssigned) ||
             (!c.assigned_to && (fw.assigned_auditors || []).length === 0)
           );
@@ -225,7 +223,7 @@ export const AuthProvider = ({ children }) => {
       try {
         const parsed = JSON.parse(storedUser);
         const role = (parsed?.role || '').toLowerCase();
-        if (role === 'auditor' || role === 'admin') {
+        if (role === 'auditor') {
           setUser(parsed);
         } else {
           localStorage.removeItem('cyberaries_user');
@@ -357,9 +355,9 @@ export const AuthProvider = ({ children }) => {
     try {
       const response = await api.login(email, password);
       const role = (response.user?.role || '').toLowerCase();
-      if (role !== 'auditor' && role !== 'admin') {
+      if (role !== 'auditor') {
         setIsLoading(false);
-        return { success: false, error: 'Access denied. Auditor or Administrator role required.' };
+        return { success: false, error: 'Access denied. Auditor portal account required.' };
       }
 
       const userData = {

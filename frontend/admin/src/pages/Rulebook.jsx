@@ -179,7 +179,7 @@ export default function Rulebook() {
         display: 'inline-flex',
         alignItems: 'center',
         padding: '3px 10px',
-        borderRadius: '9999px',
+        borderRadius: '4px',
         fontSize: '12px',
         fontWeight: '600',
         backgroundColor: bg,
@@ -535,7 +535,7 @@ export default function Rulebook() {
                     color: '#137333',
                     backgroundColor: '#FFFFFF',
                     padding: '4px 10px',
-                    borderRadius: '9999px',
+                    borderRadius: '4px',
                     border: '1px solid #A8DAB5',
                   }}>
                     <Check size={14} /> Ready

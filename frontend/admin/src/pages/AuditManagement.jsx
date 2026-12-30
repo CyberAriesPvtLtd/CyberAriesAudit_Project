@@ -199,7 +199,7 @@ export default function AuditManagement() {
                   border: '1px solid var(--border-color)',
                   color: 'var(--text-primary)',
                   padding: '2px 8px',
-                  borderRadius: '9999px',
+                  borderRadius: '4px',
                   fontSize: '11px',
                   fontWeight: '500',
                   whiteSpace: 'nowrap',

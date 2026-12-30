@@ -550,8 +550,8 @@ export default function ControlDetails() {
 
         showToast(
           result.is_mock
-            ? '✨ Standardized SEBI observation & observations generated!'
-            : '✨ AI synthesized professional observation & findings!',
+            ? 'Standardized SEBI observation draft generated.'
+            : 'Synthesized observation and recommendation draft.',
           'success'
         );
       }
@@ -1291,7 +1291,7 @@ export default function ControlDetails() {
                   </>
                 ) : (
                   <>
-                    <Sparkles size={13} /> {evaluation.complianceStatus === 'Compliant' ? '✨ Enhance Report Note with AI' : '✨ Generate All Observations & Notes with AI'}
+                    <Sparkles size={13} /> {evaluation.complianceStatus === 'Compliant' ? 'Enhance Report Note with AI' : 'Generate Observation Draft with AI'}
                   </>
                 )}
               </button>

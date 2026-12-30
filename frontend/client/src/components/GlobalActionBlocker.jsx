@@ -56,8 +56,7 @@ export default function GlobalActionBlocker() {
         style={{
           position: 'fixed',
           inset: 0,
-          backgroundColor: 'rgba(15, 23, 42, 0.22)',
-          backdropFilter: 'blur(1.5px)',
+          backgroundColor: 'rgba(15, 23, 42, 0.35)',
           zIndex: 99999,
           display: 'flex',
           alignItems: 'center',
@@ -70,8 +69,8 @@ export default function GlobalActionBlocker() {
           style={{
             backgroundColor: '#FFFFFF',
             border: '1px solid #E2E8F0',
-            borderRadius: '12px',
-            boxShadow: '0 20px 35px -10px rgba(15, 23, 42, 0.22)',
+            borderRadius: '8px',
+            boxShadow: '0 4px 12px rgba(15, 23, 42, 0.14)',
             padding: '16px 24px',
             display: 'flex',
             alignItems: 'center',
@@ -95,7 +94,7 @@ export default function GlobalActionBlocker() {
               {label}
             </div>
             <div style={{ fontSize: '11.5px', color: '#64748B', marginTop: '2px' }}>
-              Please wait, syncing with database…
+              Please wait, updating local workspace…
             </div>
           </div>
         </div>

@@ -72,7 +72,7 @@ const Notifications = () => {
             <button
               key={tab.key}
               className={`btn ${activeTab === tab.key ? 'btn-primary' : 'btn-outline'}`}
-              style={{ padding: '6px 16px', borderRadius: '20px', border: activeTab === tab.key ? undefined : 'none' }}
+              style={{ padding: '6px 14px', borderRadius: '6px', border: activeTab === tab.key ? undefined : '1px solid var(--border-color)' }}
               onClick={() => setActiveTab(tab.key)}
             >
               {tab.label}

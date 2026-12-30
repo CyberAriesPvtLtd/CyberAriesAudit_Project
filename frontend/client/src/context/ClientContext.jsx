@@ -27,6 +27,10 @@ export const ClientProvider = ({ children }) => {
       if (saved && token) {
         const parsed = JSON.parse(saved);
         if ((parsed?.role || '').toLowerCase() === 'client') {
+          if (parsed.companyName) {
+            parsed.companyName = parsed.companyName.replace(/\s*\(Demo\)\s*/gi, '').trim();
+            localStorage.setItem('cc_user', JSON.stringify(parsed));
+          }
           return parsed;
         }
       }
