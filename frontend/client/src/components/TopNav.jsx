@@ -101,7 +101,11 @@ export default function TopNav({ toggleSidebar }) {
                     </span>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    {recentNotifications.map(notif => (
+                    {recentNotifications.length === 0 ? (
+                      <div style={{ fontSize: '12px', color: 'var(--text-muted)', textAlign: 'center', padding: '12px 0' }}>
+                        No notifications recorded in this session yet.
+                      </div>
+                    ) : recentNotifications.map(notif => (
                       <div key={notif.id} style={{ display: 'flex', gap: '8px', fontSize: '12px', paddingBottom: '8px', borderBottom: '1px solid #F1F5F9' }}>
                         <div style={{ color: notif.type === 'System' ? 'var(--text-secondary)' : 'var(--primary)', marginTop: '2px' }}>
                           {notif.type === 'System' ? <CheckCircle size={14} /> : <ShieldAlert size={14} />}
@@ -132,56 +136,49 @@ export default function TopNav({ toggleSidebar }) {
               </button>
 
               {showProfileMenu && (
-                <div 
-                  id="profile-dropdown" 
-                  style={{
-                    position: 'absolute',
-                    right: 0,
-                    top: '100%',
-                    marginTop: '8px',
-                    width: '200px',
-                    backgroundColor: '#FFFFFF',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: 'var(--radius-md)',
-                    boxShadow: 'var(--shadow-lg)',
-                    zIndex: 200,
-                    overflow: 'hidden'
-                  }}
+                <div
+                  id="profile-dropdown"
+                  className="nav-profile-dropdown"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-color)', fontSize: '13px' }}>
-                    <div style={{ fontWeight: 600, color: 'var(--text-primary)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                  <div className="nav-profile-dropdown-header">
+                    <div className="nav-profile-dropdown-email" title={currentUser?.email || currentUser?.username || ''}>
                       {currentUser?.email || currentUser?.username || ''}
                     </div>
-                    {currentUser?.phone && (
-                      <div style={{ color: 'var(--text-secondary)', fontSize: '11px', marginTop: '2px' }}>
-                        {currentUser.phone}
+                    {currentUser?.companyName && (
+                      <div className="nav-profile-dropdown-sub">
+                        {currentUser.companyName}
                       </div>
                     )}
                   </div>
-                  <Link 
-                    to="/profile" 
-                    className="actions-dropdown-item" 
-                    style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px' }}
-                    onClick={() => setShowProfileMenu(false)}
-                  >
-                    <User size={14} /> Client Profile
-                  </Link>
-                  <Link 
-                    to="/settings" 
-                    className="actions-dropdown-item" 
-                    style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px' }}
-                    onClick={() => setShowProfileMenu(false)}
-                  >
-                    <Settings size={14} /> System Settings
-                  </Link>
-                  <button 
-                    onClick={handleLogout} 
-                    className="actions-dropdown-item" 
-                    style={{ color: 'var(--primary)', borderTop: '1px solid var(--border-color)', width: '100%', background: 'none', border: 'none', fontFamily: 'inherit', fontSize: '13px', cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '8px' }}
-                  >
-                    <LogOut size={14} /> Logout
-                  </button>
+                  <div className="nav-profile-dropdown-body">
+                    <Link
+                      to="/profile"
+                      className="actions-dropdown-item"
+                      onClick={() => setShowProfileMenu(false)}
+                    >
+                      <User size={15} />
+                      <span>Client Profile</span>
+                    </Link>
+                    <Link
+                      to="/settings"
+                      className="actions-dropdown-item"
+                      onClick={() => setShowProfileMenu(false)}
+                    >
+                      <Settings size={15} />
+                      <span>System Settings</span>
+                    </Link>
+                  </div>
+                  <div className="nav-profile-dropdown-footer">
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="actions-dropdown-item actions-dropdown-item-danger"
+                    >
+                      <LogOut size={15} />
+                      <span>Logout</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

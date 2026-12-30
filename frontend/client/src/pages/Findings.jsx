@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useClient } from '../context/ClientContext';
-import { AlertCircle, CheckCircle, Clock, ArrowRight, FileWarning, ShieldAlert } from 'lucide-react';
+import { AlertCircle, CheckCircle, Clock, ArrowRight, FileWarning, ShieldAlert, ShieldCheck } from 'lucide-react';
 
 export default function Findings() {
   const { findings, currentAudit, switchAudit, assignedAudits } = useClient();
@@ -34,23 +34,22 @@ export default function Findings() {
         <span style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-secondary)' }}>
           Current Audit
         </span>
-        <div style={{ position: 'relative', width: '320px' }}>
-          <span style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', fontSize: '14px' }}>
-            {currentAudit.includes('SOC 2') ? '🔑' : currentAudit.includes('SEBI') ? '🛡️' : currentAudit.includes('ISO 27001') ? '📁' : '⚡'}
+        <div className="audit-switcher-select-wrap">
+          <span className="audit-switcher-select-icon">
+            <ShieldCheck size={15} />
           </span>
           <select
             className="table-filter-select"
             style={{
-              padding: '10px 24px 10px 34px',
+              padding: '9px 24px 9px 34px',
               fontSize: '13px',
               fontWeight: '600',
               width: '100%',
               cursor: 'pointer',
-              borderRadius: 'var(--radius-md)',
+              borderRadius: '6px',
               border: '1px solid var(--border-color)',
               backgroundColor: '#FFFFFF',
-              color: 'var(--text-primary)',
-              boxShadow: 'var(--shadow-sm)'
+              color: 'var(--text-primary)'
             }}
             value={currentAudit}
             onChange={(e) => switchAudit(e.target.value)}

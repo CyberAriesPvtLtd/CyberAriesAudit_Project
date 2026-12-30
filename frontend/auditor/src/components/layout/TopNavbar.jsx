@@ -206,52 +206,47 @@ const TopNavbar = ({ onToggleSidebar }) => {
           </button>
 
           {showProfileMenu && (
-            <div 
-              style={{
-                position: 'absolute',
-                right: 0,
-                top: '100%',
-                marginTop: '8px',
-                width: '200px',
-                backgroundColor: '#FFFFFF',
-                border: '1px solid var(--border-color)',
-                borderRadius: 'var(--radius-md)',
-                boxShadow: 'var(--shadow-lg)',
-                zIndex: 200,
-                overflow: 'hidden'
-              }}
-            >
-              <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-color)', fontSize: '13px' }}>
-                <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{user?.email || user?.username || ''}</div>
-                <div style={{ color: 'var(--text-secondary)', fontSize: '11px' }}>Compliance Auditor</div>
+            <div className="nav-profile-dropdown">
+              <div className="nav-profile-dropdown-header">
+                <div className="nav-profile-dropdown-email" title={user?.email || user?.username || ''}>
+                  {user?.email || user?.username || ''}
+                </div>
+                <div className="nav-profile-dropdown-sub">Compliance Auditor</div>
               </div>
-              <button 
-                onClick={() => {
-                  setShowProfileMenu(false);
-                  navigate('/profile');
-                }}
-                className="actions-dropdown-item"
-                style={{ padding: '10px 16px', display: 'flex', alignItems: 'center', gap: '8px', width: '100%' }}
-              >
-                <User size={14} /> View Profile
-              </button>
-              <button 
-                onClick={() => {
-                  setShowProfileMenu(false);
-                  navigate('/settings');
-                }}
-                className="actions-dropdown-item"
-                style={{ padding: '10px 16px', display: 'flex', alignItems: 'center', gap: '8px', width: '100%' }}
-              >
-                <Settings size={14} /> Profile Settings
-              </button>
-              <button 
-                onClick={handleLogout}
-                className="actions-dropdown-item"
-                style={{ padding: '10px 16px', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--primary)', borderTop: '1px solid var(--border-color)', width: '100%' }}
-              >
-                <LogOut size={14} /> Logout
-              </button>
+              <div className="nav-profile-dropdown-body">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    navigate('/profile');
+                  }}
+                  className="actions-dropdown-item"
+                >
+                  <User size={15} />
+                  <span>View Profile</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    navigate('/settings');
+                  }}
+                  className="actions-dropdown-item"
+                >
+                  <Settings size={15} />
+                  <span>Profile Settings</span>
+                </button>
+              </div>
+              <div className="nav-profile-dropdown-footer">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="actions-dropdown-item actions-dropdown-item-danger"
+                >
+                  <LogOut size={15} />
+                  <span>Logout</span>
+                </button>
+              </div>
             </div>
           )}
         </div>

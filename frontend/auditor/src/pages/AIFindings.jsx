@@ -291,7 +291,7 @@ const AIFindings = () => {
                 padding: '6px 14px',
                 fontSize: '12.5px',
                 fontWeight: '600',
-                borderRadius: '999px',
+                borderRadius: '4px',
                 cursor: 'pointer',
                 border: isActive ? '1px solid var(--primary)' : '1px solid var(--border-color)',
                 backgroundColor: isActive ? 'var(--primary)' : '#FFFFFF',

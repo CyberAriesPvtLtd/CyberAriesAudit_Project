@@ -83,7 +83,7 @@ export default function FrameworkManagement({ isReadOnly = true }) {
         display: 'inline-flex',
         alignItems: 'center',
         padding: '3px 10px',
-        borderRadius: '9999px',
+        borderRadius: '4px',
         fontSize: '12px',
         fontWeight: '600',
         backgroundColor: bg,

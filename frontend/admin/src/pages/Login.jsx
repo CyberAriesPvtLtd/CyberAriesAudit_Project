@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import logo from '../assets/cyberaries-logo.png';
-import { LogIn, ShieldAlert, User, Lock, Eye, EyeOff, Clock } from 'lucide-react';
+import { ShieldAlert, User, Lock, Eye, EyeOff, Clock, ArrowRight } from 'lucide-react';
 
 export default function Login() {
   const { loginAdmin } = useApp();
@@ -33,20 +33,20 @@ export default function Login() {
     setError('');
     setSessionExpiredMsg('');
 
-    if (!username || !password) {
-      setError('Please enter both username and password.');
+    if (!username.trim() || !password) {
+      setError('Please enter both username/email and password.');
       return;
     }
 
     setSubmitting(true);
-    const result = await loginAdmin(username, password);
+    const result = await loginAdmin(username.trim(), password);
     setSubmitting(false);
 
     if (result.success) {
       if (result.mustChangePassword) {
         navigate('/settings', { state: { forcePasswordChange: true } });
       } else {
-        navigate('/dashboard');
+        navigate('/dashboard', { replace: true });
       }
     } else {
       setError(result.error || 'Invalid credentials.');
@@ -61,61 +61,58 @@ export default function Login() {
         </div>
 
         <div className="auth-card-header">
-          <h2 className="auth-card-title">Admin Portal</h2>
-          <p className="auth-card-subtitle">Manage compliance standards, companies, and auditor registry.</p>
+          <div className="auth-role-tag">Admin Console</div>
+          <h2 className="auth-card-title">Sign in to Admin Console</h2>
+          <p className="auth-card-subtitle">
+            Manage companies, compliance frameworks, client accounts, and auditor assignments.
+          </p>
         </div>
 
         {sessionExpiredMsg && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '12px 14px',
-            fontSize: '13px',
-            marginBottom: '16px',
-            backgroundColor: '#FEF3C7',
-            border: '1px solid #FDE68A',
-            color: '#92400E',
-            borderRadius: '8px',
-            lineHeight: '1.4'
-          }}>
-            <Clock size={16} style={{ flexShrink: 0, color: '#B45309' }} />
+          <div className="auth-alert auth-alert-warning">
+            <Clock size={16} style={{ flexShrink: 0 }} />
             <span>{sessionExpiredMsg}</span>
           </div>
         )}
 
         {error && (
-          <div className="error-message" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px', fontSize: '13px', marginBottom: '16px', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626', borderRadius: '8px' }}>
-            <ShieldAlert size={16} />
+          <div className="auth-alert auth-alert-error" role="alert">
+            <ShieldAlert size={16} style={{ flexShrink: 0 }} />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div className="auth-input-group">
-            <label className="form-label" style={{ fontSize: '13px', fontWeight: '600', color: '#64748B' }}>Username or Email</label>
+            <label htmlFor="admin-username" className="auth-field-label">Email or Username</label>
             <div className="auth-input-wrapper">
               <input
+                id="admin-username"
                 type="text"
                 className="auth-input-field"
-                placeholder="admin"
+                placeholder="admin@cyberaries.com"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
+                disabled={submitting}
+                autoComplete="username"
                 required
               />
               <User size={16} className="auth-input-icon" />
             </div>
           </div>
 
-          <div className="auth-input-group" style={{ marginBottom: '24px' }}>
-            <label className="form-label" style={{ fontSize: '13px', fontWeight: '600', color: '#64748B' }}>Password</label>
+          <div className="auth-input-group" style={{ marginBottom: '20px' }}>
+            <label htmlFor="admin-password" className="auth-field-label">Password</label>
             <div className="auth-input-wrapper">
               <input
+                id="admin-password"
                 type={showPassword ? 'text' : 'password'}
                 className="auth-input-field"
-                placeholder="••••••••"
+                placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                disabled={submitting}
+                autoComplete="current-password"
                 required
               />
               <Lock size={16} className="auth-input-icon" />
@@ -125,13 +122,14 @@ export default function Login() {
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
           </div>
 
           <button type="submit" className="auth-btn-primary" disabled={submitting}>
-            <LogIn size={18} /> {submitting ? 'Signing In...' : 'Sign In'}
+            <span>{submitting ? 'Signing in…' : 'Sign In'}</span>
+            {!submitting && <ArrowRight size={16} />}
           </button>
         </form>
       </div>
