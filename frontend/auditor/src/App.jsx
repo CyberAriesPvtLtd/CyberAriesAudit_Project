@@ -46,6 +46,7 @@ function App() {
                     <Route path="/evidence-review" element={<EvidenceReview />} />
                     <Route path="/audit-review/:auditId" element={<ControlDetails />} />
                     <Route path="/audit-review/:auditId/:controlId" element={<ControlDetails />} />
+                    <Route path="/audit-findings" element={<AIFindings />} />
                     <Route path="/ai-findings" element={<AIFindings />} />
                     <Route path="/draft-reports" element={<DraftReports />} />
                     <Route path="/audit-progress" element={<AuditProgress />} />
